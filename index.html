@@ -1,0 +1,2584 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Turbo Pistler 3D - Araba Yarışı</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #070b14;
+            color: #f8fafc;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        .font-racing {
+            font-family: 'Russo One', sans-serif;
+            letter-spacing: 0.05em;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .btn-game {
+            transition: all 0.14s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.5), 0 8px 20px rgba(0, 0, 0, 0.25);
+        }
+        .btn-game:hover:not(:disabled) {
+            filter: brightness(1.07);
+        }
+        .btn-game:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+        }
+        .btn-game:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .pedal-btn {
+            transition: transform 0.08s ease, filter 0.08s ease, box-shadow 0.08s ease;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+        }
+        .pedal-btn.active {
+            transform: scale(0.93) translateY(3px);
+            filter: brightness(1.22);
+        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col relative">
+
+    <!-- ÜST BİLGİ ÇUBUĞU (HUD) -->
+    <header class="w-full bg-slate-950/90 backdrop-blur-md border-b border-slate-800/90 px-3 sm:px-5 py-2 flex items-center justify-between z-20 shrink-0">
+            <div>
+                <h1 class="font-racing text-base sm:text-xl text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500 leading-none">
+                    TURBO PİSTLER 3D
+                </h1>
+                <span id="headerTrackName" class="text-[11px] text-slate-400 font-semibold block">İstanbul Park GP</span>
+            </div>
+        </div>
+
+        <!-- Yarış Sırası ve Tur Bilgisi -->
+        <div id="raceHudInfo" class="hidden items-center gap-3 sm:gap-6 bg-slate-800/90 px-3 sm:px-5 py-1.5 rounded-2xl border border-slate-700">
+            <div class="text-center">
+                <span class="text-[10px] uppercase tracking-wider text-blue-400 font-bold block">1. Oyuncu</span>
+                <div class="flex items-center gap-2">
+                    <span id="p1PosDisplay" class="font-racing text-xs sm:text-sm text-amber-400">1. SIRA</span>
+                    <span class="text-slate-600">|</span>
+                    <span id="p1LapDisplay" class="font-racing text-xs sm:text-sm text-white">TUR 1/3</span>
+                </div>
+            </div>
+            <div id="p2HudDivider" class="hidden h-6 w-px bg-slate-700"></div>
+            <div id="p2HudBlock" class="hidden text-center">
+                <span class="text-[10px] uppercase tracking-wider text-rose-400 font-bold block">2. Oyuncu</span>
+                <div class="flex items-center gap-2">
+                    <span id="p2PosDisplay" class="font-racing text-xs sm:text-sm text-amber-400">2. SIRA</span>
+                    <span class="text-slate-600">|</span>
+                    <span id="p2LapDisplay" class="font-racing text-xs sm:text-sm text-white">TUR 1/3</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sağ Kontroller: Ses, Pist Seç, Pist Değiştir, Para, Menü -->
+        <div class="flex items-center gap-1.5 sm:gap-2.5">
+            <button id="btnToggleMute" onclick="toggleMute()" class="btn-game bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-xs sm:text-sm font-bold px-2.5 py-2 rounded-xl" title="Sesi Aç/Kapat">
+                🔊
+            </button>
+
+            <button id="btnCameraMode" onclick="cycleCameraMode()" class="hidden btn-game bg-slate-800 hover:bg-slate-700 border border-sky-500/50 text-sky-300 text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-2 rounded-xl items-center gap-1" title="Kamera Açısı Değiştir (C)">
+                <span>📷</span>
+                <span id="cameraModeLabel" class="hidden md:inline">Takip</span>
+            </button>
+
+            <button onclick="openTrackModal()" class="btn-game bg-slate-800 hover:bg-slate-700 border border-indigo-500/50 text-indigo-300 text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-2 rounded-xl flex items-center gap-1" title="Pist Listesi">
+                <span>🗺️</span>
+                <span class="hidden md:inline">Pist Seç (6)</span>
+            </button>
+
+            <button onclick="cycleTrack()" class="btn-game bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-2 rounded-xl flex items-center gap-1" title="Sonraki Pist">
+                <span>🔄</span>
+                <span class="hidden sm:inline">Pist Değiştir</span>
+            </button>
+
+            <div class="bg-slate-800 border border-amber-500/40 px-2.5 sm:px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-inner">
+                <span class="text-amber-400 text-sm sm:text-base">🪙</span>
+                <span id="coinBalance" class="font-racing text-amber-400 text-sm sm:text-base">0</span>
+            </div>
+
+            <button id="btnBackToMenu" onclick="returnToMenu()" class="hidden btn-game bg-slate-700 hover:bg-slate-600 text-white text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-2 rounded-xl">
+                Menü
+            </button>
+        </div>
+    </header>
+
+    <!-- ANA 3D OYUN ALANI -->
+    <main class="relative flex-1 w-full h-full overflow-hidden">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- İKİ KİŞİLİK BÖLÜNMÜŞ EKRAN AYIRICI ÇİZGİSİ VE ETİKETLERİ -->
+        <div id="splitScreenDivider" class="hidden pointer-events-none absolute inset-y-0 left-1/2 w-1 bg-slate-950 border-x border-slate-700/80 z-10"></div>
+        <div id="splitScreenLabels" class="hidden pointer-events-none absolute top-3 inset-x-4 flex justify-between z-10">
+            <span class="bg-blue-600/85 backdrop-blur px-3 py-1 rounded-xl font-racing text-xs text-white border border-blue-400/40">1. OYUNCU (W-A-S-D)</span>
+            <span class="bg-rose-600/85 backdrop-blur px-3 py-1 rounded-xl font-racing text-xs text-white border border-rose-400/40 mr-40">2. OYUNCU (OK TUŞLARI)</span>
+        </div>
+
+        <!-- MİNİ HARİTA KANVASI (SAĞ ÜST) -->
+        <canvas id="minimapCanvas" width="150" height="150" class="hidden absolute top-3 right-3 rounded-2xl bg-slate-950/80 border border-slate-700/80 shadow-xl pointer-events-none z-10"></canvas>
+
+        <!-- GERİ SAYIM OVERLAY -->
+        <div id="countdownOverlay" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center z-10">
+            <div id="countdownText" class="font-racing text-7xl sm:text-9xl text-amber-400 drop-shadow-[0_6px_14px_rgba(0,0,0,0.9)]">
+                3
+            </div>
+        </div>
+
+        <!-- EKRAN ÜSTÜ KONTROLLER (GAZ, FREN, VİTES, DİREKSİYON) -->
+        <div id="onScreenControls" class="hidden absolute bottom-3 inset-x-3 sm:inset-x-5 flex items-end justify-between pointer-events-none z-10">
+            <!-- Sol: Direksiyon Tuşları & Manuel Vites Tuşları -->
+            <div class="flex flex-col gap-2 pointer-events-auto">
+                <div class="flex items-center gap-1.5 bg-slate-900/90 border border-slate-700/90 px-2 py-1.5 rounded-2xl shadow-lg">
+                    <button id="uiBtnGearDown" onclick="shiftGearManual(-1)" class="btn-game w-10 h-9 rounded-xl bg-amber-600/90 hover:bg-amber-500 border border-amber-300/60 text-slate-950 font-racing text-xs flex items-center justify-center" title="Vites Düşür (Q)">
+                        V-
+                    </button>
+                    <div class="px-2 text-center">
+                        <span class="text-[8px] text-slate-400 font-bold block leading-none">VİTES</span>
+                        <span id="gearDisplay1" class="font-racing text-sm text-amber-400 leading-tight">1</span>
+                    </div>
+                    <button id="uiBtnGearUp" onclick="shiftGearManual(1)" class="btn-game w-10 h-9 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-300/60 text-white font-racing text-xs flex items-center justify-center" title="Vites Yükselt (E)">
+                        V+
+                    </button>
+                </div>
+                <div class="flex gap-2">
+                    <button id="uiBtnLeft" class="pedal-btn w-14 h-16 sm:w-16 sm:h-20 rounded-2xl bg-slate-800/90 hover:bg-slate-700 border-2 border-slate-600 text-white font-racing text-xl flex items-center justify-center shadow-xl">
+                        ◀
+                    </button>
+                    <button id="uiBtnRight" class="pedal-btn w-14 h-16 sm:w-16 sm:h-20 rounded-2xl bg-slate-800/90 hover:bg-slate-700 border-2 border-slate-600 text-white font-racing text-xl flex items-center justify-center shadow-xl">
+                        ▶
+                    </button>
+                </div>
+            </div>
+
+            <!-- Orta: Dijital Hız, Vites ve Devir (RPM) Göstergesi -->
+            <div class="flex items-center gap-3 sm:gap-4 bg-slate-900/90 backdrop-blur-md border border-slate-700 px-4 sm:px-5 py-2 rounded-2xl shadow-xl">
+                <div class="text-center">
+                    <span class="text-[10px] text-blue-400 font-bold uppercase block">1P Hız</span>
+                    <div class="flex items-baseline gap-1">
+                        <span id="speedometer1" class="font-racing text-2xl sm:text-3xl text-emerald-400">0</span>
+                        <span class="text-[11px] text-slate-400 font-bold">KM/S</span>
+                    </div>
+                </div>
+                <div class="border-l border-slate-700 pl-3 flex items-center gap-2.5">
+                    <div class="w-16 sm:w-20">
+                        <div class="flex justify-between text-[9px] font-bold text-slate-400 mb-1">
+                            <span>RPM</span>
+                            <span id="rpmText1" class="text-slate-300">900</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800 p-0.5">
+                            <div id="rpmBar1" class="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-75" style="width: 12%"></div>
+                        </div>
+                    </div>
+                </div>
+                <div id="speedometer2Box" class="hidden border-l border-slate-700 pl-4 text-center">
+                    <span class="text-[10px] text-rose-400 font-bold uppercase block">2P Hız</span>
+                    <div class="flex items-baseline gap-1">
+                        <span id="speedometer2" class="font-racing text-2xl sm:text-3xl text-amber-400">0</span>
+                        <span class="text-[11px] text-slate-400 font-bold">KM/S</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sağ: FREN ve GAZ Tuşları -->
+            <div class="flex gap-2.5 sm:gap-3 pointer-events-auto">
+                <button id="uiBtnBrake" class="pedal-btn w-16 h-20 sm:w-20 sm:h-24 rounded-2xl bg-rose-600/90 hover:bg-rose-500 border-2 border-rose-300 text-white flex flex-col items-center justify-center shadow-xl">
+                    <span class="font-racing text-sm sm:text-base tracking-wide">FREN</span>
+                    <span class="text-[10px] text-rose-100 font-bold mt-1">S / ▼</span>
+                </button>
+                <button id="uiBtnGas" class="pedal-btn w-16 h-24 sm:w-20 sm:h-28 rounded-2xl bg-emerald-600/90 hover:bg-emerald-500 border-2 border-emerald-300 text-white flex flex-col items-center justify-center shadow-xl">
+                    <span class="font-racing text-sm sm:text-base tracking-wide">GAZ</span>
+                    <span class="text-[10px] text-emerald-100 font-bold mt-1">W / ▲</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ANA MENÜ EKRANI -->
+        <div id="mainMenuModal" class="absolute inset-0 bg-slate-950/55 backdrop-blur-[2px] flex items-center justify-center p-4 z-30">
+            <div class="bg-slate-900/90 backdrop-blur-xl border border-slate-700/80 rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-[0_24px_64px_rgba(0,0,0,0.75)] text-center relative overflow-hidden">
+                <div class="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-blue-500 via-amber-400 to-rose-500"></div>
+
+                <h2 class="font-racing text-3xl sm:text-4xl text-white mb-1">3D YARIŞA BAŞLA</h2>
+                <p class="text-slate-400 text-sm mb-5">3 turu ilk tamamla, <span class="text-amber-400 font-bold">+10 Para</span> kazan ve garajda arabanı güçlendir!</p>
+
+                <!-- Seçili Pist Kartı -->
+                <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-3.5 mb-5 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-3 text-left min-w-0">
+                        <div id="menuTrackBadge" class="w-11 h-11 rounded-xl bg-indigo-600/30 border border-indigo-400/30 flex items-center justify-center text-2xl shrink-0">
+                            🏁
+                        </div>
+                        <div class="min-w-0">
+                            <span class="text-[11px] uppercase tracking-wider text-slate-400 font-bold block">Seçili Pist (<span id="menuTrackIndexLabel">1/6</span>)</span>
+                            <span id="menuTrackName" class="font-racing text-base text-white block truncate">İstanbul Park GP</span>
+                            <span id="menuTrackDesc" class="text-[11px] text-slate-400 block truncate">3 Şeritli Profesyonel Asfalt Pist</span>
+                        </div>
+                    </div>
+                    <div class="flex gap-1.5 shrink-0">
+                        <button onclick="openTrackModal()" class="btn-game bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-3 py-2 rounded-xl">
+                            Liste 🗺️
+                        </button>
+                        <button onclick="cycleTrack()" class="btn-game bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-2 rounded-xl">
+                            Değiştir 🔄
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tek Kişi & İki Kişi Butonları -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-4">
+                    <button onclick="startGame('1P')" class="btn-game bg-gradient-to-br from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white p-4 rounded-2xl flex flex-col items-center justify-center gap-1 border border-blue-400/30 shadow-lg">
+                        <span class="text-2xl">🏎️</span>
+                        <span class="font-racing text-lg">START • TEK KİŞİ</span>
+                        <span class="text-[11px] text-blue-200">3 Rakibe Karşı 3D Yarış</span>
+                    </button>
+
+                    <button onclick="startGame('2P')" class="btn-game bg-gradient-to-br from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white p-4 rounded-2xl flex flex-col items-center justify-center gap-1 border border-rose-400/30 shadow-lg">
+                        <span class="text-2xl">🏎️🆚🏎️</span>
+                        <span class="font-racing text-lg">START • İKİ KİŞİ</span>
+                        <span class="text-[11px] text-rose-200">Bölünmüş Ekran 3D Kapışma</span>
+                    </button>
+                </div>
+
+                <!-- Modifiye Dükkanı Butonu -->
+                <button onclick="openGarage()" class="w-full btn-game bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-racing text-lg py-3.5 rounded-2xl flex items-center justify-center gap-2 shadow-lg">
+                    <span>🔧</span>
+                    <span>MODİFİYE DÜKKANI</span>
+                </button>
+
+                <!-- Kontroller Özeti -->
+                <div class="mt-5 pt-4 border-t border-slate-800 grid grid-cols-2 gap-2 text-left text-xs text-slate-400">
+                    <div class="bg-slate-800/60 p-2.5 rounded-xl">
+                        <span class="text-blue-400 font-bold block mb-0.5">1. Oyuncu & Vites / Kamera:</span>
+                        Gaz/Fren: <kbd class="bg-slate-700 text-white px-1.5 py-0.5 rounded">W</kbd> / <kbd class="bg-slate-700 text-white px-1.5 py-0.5 rounded">S</kbd> | Yön: <kbd class="bg-slate-700 text-white px-1.5 py-0.5 rounded">A</kbd> <kbd class="bg-slate-700 text-white px-1.5 py-0.5 rounded">D</kbd><br>
+                        Vites: <kbd class="bg-slate-700 text-white px-1.5 py-0.5 rounded">Q</kbd> / <kbd class="bg-slate-700 text-white px-1.5 py-0.5 rounded">E</kbd> | Kamera: <kbd class="bg-slate-700 text-white px-1.5 py-0.5 rounded">C</kbd>
+                    </div>
+                    <div class="bg-slate-800/60 p-2.5 rounded-xl">
+                        <span class="text-rose-400 font-bold block mb-0.5">2. Oyuncu (2P):</span>
+                        Gaz: <kbd class="bg-slate-700 text-white px-1.5 py-0.5 rounded">▲</kbd> | Fren: <kbd class="bg-slate-700 text-white px-1.5 py-0.5 rounded">▼</kbd><br>
+                        Direksiyon: <kbd class="bg-slate-700 text-white px-1.5 py-0.5 rounded">◀</kbd> <kbd class="bg-slate-700 text-white px-1.5 py-0.5 rounded">▶</kbd>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODİFİYE DÜKKANI MODALI (CANLI 3D ÖNİZLEMELİ) -->
+        <div id="garageModal" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-40">
+            <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="text-2xl">🔧</span>
+                        <h2 class="font-racing text-2xl text-amber-400">MODİFİYE DÜKKANI</h2>
+                    </div>
+                    <div class="bg-slate-800 border border-amber-500/40 px-3 py-1 rounded-xl flex items-center gap-1.5">
+                        <span>🪙</span>
+                        <span id="garageCoinBalance" class="font-racing text-amber-400">0</span>
+                    </div>
+                </div>
+
+                <!-- Canlı 3D Araba Önizleme & Boya Paleti -->
+                <div class="bg-slate-950 rounded-2xl p-3 mb-4 border border-slate-800 flex flex-col sm:flex-row items-center gap-4">
+                    <div class="w-full sm:w-48 h-32 rounded-xl overflow-hidden relative bg-gradient-to-b from-slate-800 to-slate-950 border border-slate-700/70 shrink-0">
+                        <canvas id="garagePreviewCanvas" class="w-full h-full block"></canvas>
+                        <span class="absolute bottom-1.5 left-2 text-[10px] text-slate-400 font-bold">3D ÖNİZLEME</span>
+                    </div>
+                    <div class="flex-1 text-center sm:text-left">
+                        <h3 class="font-bold text-white text-sm mb-1">Kaporta Rengi Seç</h3>
+                        <p class="text-xs text-slate-400 mb-3">Aracının 3D rengini ücretsiz özelleştir</p>
+                        <div class="flex flex-wrap justify-center sm:justify-start gap-2" id="colorPalette"></div>
+                    </div>
+                </div>
+
+                <!-- Performans & Görsel Parça Yükseltmeleri -->
+                <div class="space-y-2.5 mb-5">
+                    <!-- Motor -->
+                    <div class="bg-slate-800/70 border border-slate-700/80 p-3 rounded-2xl flex items-center justify-between gap-3">
+                        <div class="flex-1">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-bold text-sm text-white">⚡ Turbo Motor (Maks. Hız)</span>
+                                <span id="lvlEngineText" class="text-xs font-racing text-amber-400">Seviye 1/5</span>
+                            </div>
+                            <div class="w-full bg-slate-950 h-2 rounded-full overflow-hidden">
+                                <div id="barEngine" class="bg-amber-500 h-full transition-all duration-300" style="width: 20%"></div>
+                            </div>
+                        </div>
+                        <button id="btnBuyEngine" onclick="buyUpgrade('engine')" class="btn-game bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-3 py-2 rounded-xl shrink-0 min-w-[96px]">
+                            10 🪙 Yükselt
+                        </button>
+                    </div>
+
+                    <!-- Fren -->
+                    <div class="bg-slate-800/70 border border-slate-700/80 p-3 rounded-2xl flex items-center justify-between gap-3">
+                        <div class="flex-1">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-bold text-sm text-white">🛑 Seramik Fren Diskleri</span>
+                                <span id="lvlBrakeText" class="text-xs font-racing text-rose-400">Seviye 1/5</span>
+                            </div>
+                            <div class="w-full bg-slate-950 h-2 rounded-full overflow-hidden">
+                                <div id="barBrake" class="bg-rose-500 h-full transition-all duration-300" style="width: 20%"></div>
+                            </div>
+                        </div>
+                        <button id="btnBuyBrake" onclick="buyUpgrade('brake')" class="btn-game bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-3 py-2 rounded-xl shrink-0 min-w-[96px]">
+                            10 🪙 Yükselt
+                        </button>
+                    </div>
+
+                    <!-- Yol Tutuşu & Spoiler -->
+                    <div class="bg-slate-800/70 border border-slate-700/80 p-3 rounded-2xl flex items-center justify-between gap-3">
+                        <div class="flex-1">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-bold text-sm text-white">🪽 Aero Spoiler & Yol Tutuşu</span>
+                                <span id="lvlHandlingText" class="text-xs font-racing text-sky-400">Seviye 1/5</span>
+                            </div>
+                            <div class="w-full bg-slate-950 h-2 rounded-full overflow-hidden">
+                                <div id="barHandling" class="bg-sky-500 h-full transition-all duration-300" style="width: 20%"></div>
+                            </div>
+                        </div>
+                        <button id="btnBuyHandling" onclick="buyUpgrade('handling')" class="btn-game bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-3 py-2 rounded-xl shrink-0 min-w-[96px]">
+                            10 🪙 Yükselt
+                        </button>
+                    </div>
+                </div>
+
+                <div id="garageFeedback" class="text-center text-xs font-bold h-4 mb-3 text-amber-400"></div>
+
+                <button onclick="closeGarage()" class="w-full btn-game bg-slate-700 hover:bg-slate-600 text-white font-racing py-3 rounded-2xl">
+                    ANA MENÜYE DÖN
+                </button>
+            </div>
+        </div>
+
+        <!-- YARIŞ SONU MODALI -->
+        <div id="raceResultModal" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-40">
+            <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-7 text-center shadow-2xl">
+                <div id="resultTrophy" class="text-6xl mb-3">🏆</div>
+                <h2 id="resultTitle" class="font-racing text-3xl text-amber-400 mb-2">YARIŞ BİTTİ!</h2>
+                <p id="resultSubtitle" class="text-slate-300 text-sm mb-5">1. Oyuncu yarışı kazandı!</p>
+
+                <div id="rewardBadge" class="bg-amber-500/15 border border-amber-500/40 rounded-2xl p-4 mb-6 flex items-center justify-center gap-3">
+                    <span class="text-3xl">🪙</span>
+                    <div class="text-left">
+                        <span class="text-xs text-amber-200 font-bold uppercase block">Kazanılan Ödül</span>
+                        <span class="font-racing text-2xl text-amber-400">+10 PARA</span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <button onclick="restartRace()" class="btn-game bg-emerald-600 hover:bg-emerald-500 text-white font-racing py-3.5 rounded-2xl text-sm">
+                        TEKRAR YARIŞ
+                    </button>
+                    <button onclick="openGarageFromResult()" class="btn-game bg-amber-500 hover:bg-amber-400 text-slate-950 font-racing py-3.5 rounded-2xl text-sm">
+                        MODİFİYE 🔧
+                    </button>
+                </div>
+                <button onclick="returnToMenu()" class="w-full mt-3 btn-game bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl text-xs">
+                    Ana Menüye Dön
+                </button>
+            </div>
+        </div>
+
+        <!-- PİST SEÇİM MODALI (6 FARKLI 3D PİST) -->
+        <div id="trackSelectModal" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-40">
+            <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-2xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+                <div class="flex items-center justify-between pb-4 border-b border-slate-800 mb-5">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-2xl">🗺️</span>
+                        <div>
+                            <h2 class="font-racing text-2xl text-indigo-400 leading-none">3D PİST SEÇİMİ</h2>
+                            <span class="text-xs text-slate-400">6 farklı geniş 3D pist ve ortam arasından seçim yap</span>
+                        </div>
+                    </div>
+                    <button onclick="closeTrackModal()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+                </div>
+
+                <div id="trackGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-5"></div>
+
+                <button onclick="closeTrackModal()" class="w-full btn-game bg-indigo-600 hover:bg-indigo-500 text-white font-racing py-3 rounded-2xl">
+                    SEÇİLİ PİSTLE DEVAM ET
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        /**
+         * DİJİTAL SURROUND / DOLBY TARZI UZAMSAL MOTOR & EGZOZ SES SİSTEMİ
+         * (Araba dururken sürekli uğultu yerine yumuşak rolanti nabzı + gaz/vites tepkili çok kanallı ses)
+         */
+        const AudioEngine = {
+            ctx: null,
+            muted: false,
+            initialized: false,
+            masterGain: null,
+            compressor: null,
+            convolver: null,
+            surroundBus: null,
+            panner3D: null,
+            subOsc: null,
+            midOsc: null,
+            raceHarmOsc: null,
+            highHarmOsc: null,
+            pulseGain: null,
+            pulseLfo: null,
+            engineFilter: null,
+            barkFilter: null,
+            engineGain: null,
+            screechGain: null,
+            screechFilter: null,
+            currentRpm: 0.10,
+            currentGear: 1,
+            manualGear: 1,
+            shiftCutTimer: 0,
+            prevThrottle: false,
+            lastBackfireTime: 0,
+
+            createSurroundImpulse(ctx) {
+                const len = Math.floor(ctx.sampleRate * 0.45);
+                const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+                for (let ch = 0; ch < 2; ch++) {
+                    const data = ir.getChannelData(ch);
+                    for (let i = 0; i < len; i++) {
+                        const decay = Math.pow(1 - i / len, 2.8);
+                        const early = i < ctx.sampleRate * 0.04 ? 1.25 : 0.65;
+                        data[i] = (Math.random() * 2 - 1) * decay * early * 0.22;
+                    }
+                }
+                return ir;
+            },
+
+            init() {
+                if (this.muted) return;
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+
+                if (!this.initialized && this.ctx) {
+                    try {
+                        const now = this.ctx.currentTime;
+
+                        // Dijital Dolby / Surround dinamik sıkıştırma ve derinlik veri yolu
+                        this.compressor = this.ctx.createDynamicsCompressor();
+                        this.compressor.threshold.value = -16;
+                        this.compressor.knee.value = 18;
+                        this.compressor.ratio.value = 5;
+                        this.compressor.attack.value = 0.004;
+                        this.compressor.release.value = 0.14;
+
+                        this.masterGain = this.ctx.createGain();
+                        this.masterGain.gain.value = 0.72;
+
+                        this.convolver = this.ctx.createConvolver();
+                        this.convolver.buffer = this.createSurroundImpulse(this.ctx);
+
+                        this.surroundBus = this.ctx.createGain();
+                        this.surroundBus.gain.value = 0.24;
+
+                        this.panner3D = this.ctx.createPanner();
+                        this.panner3D.panningModel = 'HRTF';
+                        this.panner3D.distanceModel = 'inverse';
+                        this.panner3D.positionX.value = 0;
+                        this.panner3D.positionY.value = 0.8;
+                        this.panner3D.positionZ.value = -1.5;
+
+                        this.panner3D.connect(this.compressor);
+                        this.panner3D.connect(this.convolver);
+                        this.convolver.connect(this.surroundBus);
+                        this.surroundBus.connect(this.compressor);
+                        this.compressor.connect(this.masterGain);
+                        this.masterGain.connect(this.ctx.destination);
+
+                        // 1. Derin alt egzoz homurtusu (Sub-bass)
+                        this.subOsc = this.ctx.createOscillator();
+                        this.subOsc.type = 'sine';
+                        this.subOsc.frequency.value = 38;
+
+                        // 2. Orta gövde motor tınısı
+                        this.midOsc = this.ctx.createOscillator();
+                        this.midOsc.type = 'triangle';
+                        this.midOsc.frequency.value = 76;
+
+                        // 3. Yarış egzozu orta-üst harmonik
+                        this.raceHarmOsc = this.ctx.createOscillator();
+                        this.raceHarmOsc.type = 'sawtooth';
+                        this.raceHarmOsc.frequency.value = 228;
+
+                        // 4. Yüksek devir yarış harmonik tonu
+                        this.highHarmOsc = this.ctx.createOscillator();
+                        this.highHarmOsc.type = 'sine';
+                        this.highHarmOsc.frequency.value = 456;
+
+                        const subGain = this.ctx.createGain();
+                        subGain.gain.value = 0.45;
+
+                        const midGain = this.ctx.createGain();
+                        midGain.gain.value = 0.34;
+
+                        this.barkFilter = this.ctx.createBiquadFilter();
+                        this.barkFilter.type = 'bandpass';
+                        this.barkFilter.frequency.value = 520;
+                        this.barkFilter.Q.value = 1.3;
+
+                        const raceHarmGain = this.ctx.createGain();
+                        raceHarmGain.gain.value = 0.22;
+
+                        const highHarmGain = this.ctx.createGain();
+                        highHarmGain.gain.value = 0.14;
+
+                        // Silindir ateşleme nabzı (Dururken tekdüze uğultu yerine kesikli ateşleme hissi)
+                        this.pulseGain = this.ctx.createGain();
+                        this.pulseGain.gain.value = 0.72;
+
+                        this.pulseLfo = this.ctx.createOscillator();
+                        this.pulseLfo.type = 'sine';
+                        this.pulseLfo.frequency.value = 11;
+                        const lfoDepth = this.ctx.createGain();
+                        lfoDepth.gain.value = 0.28;
+                        this.pulseLfo.connect(lfoDepth);
+                        lfoDepth.connect(this.pulseGain.gain);
+
+                        // Ana egzoz filtresi
+                        this.engineFilter = this.ctx.createBiquadFilter();
+                        this.engineFilter.type = 'lowpass';
+                        this.engineFilter.frequency.value = 420;
+                        this.engineFilter.Q.value = 1.05;
+
+                        this.engineGain = this.ctx.createGain();
+                        this.engineGain.gain.value = 0.0001;
+
+                        this.subOsc.connect(subGain);
+                        this.midOsc.connect(midGain);
+                        this.raceHarmOsc.connect(this.barkFilter);
+                        this.barkFilter.connect(raceHarmGain);
+                        this.highHarmOsc.connect(highHarmGain);
+
+                        subGain.connect(this.pulseGain);
+                        midGain.connect(this.pulseGain);
+                        raceHarmGain.connect(this.pulseGain);
+                        highHarmGain.connect(this.pulseGain);
+
+                        this.pulseGain.connect(this.engineFilter);
+                        this.engineFilter.connect(this.engineGain);
+                        this.engineGain.connect(this.panner3D);
+
+                        this.subOsc.start(now);
+                        this.midOsc.start(now);
+                        this.raceHarmOsc.start(now);
+                        this.highHarmOsc.start(now);
+                        this.pulseLfo.start(now);
+
+                        // Lastik kayma / viraj sesi
+                        const bufferSize = this.ctx.sampleRate * 2;
+                        const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                        const data = noiseBuffer.getChannelData(0);
+                        for (let i = 0; i < bufferSize; i++) {
+                            data[i] = Math.random() * 2 - 1;
+                        }
+
+                        const tireNoise = this.ctx.createBufferSource();
+                        tireNoise.buffer = noiseBuffer;
+                        tireNoise.loop = true;
+
+                        this.screechFilter = this.ctx.createBiquadFilter();
+                        this.screechFilter.type = 'bandpass';
+                        this.screechFilter.frequency.value = 1280;
+                        this.screechFilter.Q.value = 5.0;
+
+                        this.screechGain = this.ctx.createGain();
+                        this.screechGain.gain.value = 0.0001;
+
+                        tireNoise.connect(this.screechFilter);
+                        this.screechFilter.connect(this.screechGain);
+                        this.screechGain.connect(this.panner3D);
+                        tireNoise.start(now);
+
+                        this.initialized = true;
+                    } catch (e) {}
+                }
+            },
+
+            setManualGear(delta) {
+                const next = Math.max(1, Math.min(5, this.manualGear + delta));
+                if (next !== this.manualGear) {
+                    this.manualGear = next;
+                    this.shiftCutTimer = 4;
+                    this.playGearShift();
+                    if (this.currentRpm > 0.65) this.triggerExhaustPop();
+                }
+                return this.manualGear;
+            },
+
+            setCameraAcousticProfile(modeName) {
+                if (!this.ctx || !this.initialized || !this.panner3D || !this.surroundBus) return;
+                const now = this.ctx.currentTime;
+                if (modeName === 'COCKPIT') {
+                    // Kokpit/direksiyon içi: daha yakın ve net kabin akustik profili
+                    this.panner3D.positionZ.setTargetAtTime(-0.6, now, 0.06);
+                    this.surroundBus.gain.setTargetAtTime(0.14, now, 0.06);
+                } else if (modeName === 'HOOD') {
+                    // Kaput kamerası: motor/ön aks odaklı
+                    this.panner3D.positionZ.setTargetAtTime(1.8, now, 0.06);
+                    this.surroundBus.gain.setTargetAtTime(0.20, now, 0.06);
+                } else {
+                    // Dış takip kamerası: geniş surround/egzoz alanı
+                    this.panner3D.positionZ.setTargetAtTime(-3.2, now, 0.06);
+                    this.surroundBus.gain.setTargetAtTime(0.28, now, 0.06);
+                }
+            },
+
+            playGearShift() {
+                if (this.muted || !this.ctx || !this.initialized) return;
+                const now = this.ctx.currentTime;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(145, now);
+                    osc.frequency.exponentialRampToValueAtTime(52, now + 0.065);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                    osc.connect(gain);
+                    gain.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + 0.075);
+                } catch (e) {}
+            },
+
+            triggerExhaustPop() {
+                if (this.muted || !this.ctx || !this.initialized) return;
+                const now = this.ctx.currentTime;
+                if (now - this.lastBackfireTime < 0.18) return;
+                this.lastBackfireTime = now;
+
+                try {
+                    const popOsc = this.ctx.createOscillator();
+                    const popGain = this.ctx.createGain();
+                    popOsc.type = 'triangle';
+                    popOsc.frequency.setValueAtTime(118 + Math.random() * 35, now);
+                    popOsc.frequency.exponentialRampToValueAtTime(36, now + 0.085);
+                    popGain.gain.setValueAtTime(0.15, now);
+                    popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                    popOsc.connect(popGain);
+                    popGain.connect(this.masterGain);
+                    popOsc.start(now);
+                    popOsc.stop(now + 0.095);
+                } catch (e) {}
+            },
+
+            updateEngine(speedRatio, isRacing, isThrottle = false, isCorneringHard = false, steerValue = 0) {
+                if (!this.ctx || !this.initialized || !this.subOsc) return;
+                const now = this.ctx.currentTime;
+
+                if (this.muted || !isRacing) {
+                    this.engineGain.gain.setTargetAtTime(0.0001, now, 0.08);
+                    this.screechGain.gain.setTargetAtTime(0.0001, now, 0.05);
+                    return { gear: this.manualGear, rpm: 0.10 };
+                }
+
+                const absSpeed = Math.min(1, Math.abs(speedRatio));
+
+                // Manuel vites tercihine göre devir oranını hesapla
+                const gearMaxSpeeds = [0.26, 0.48, 0.70, 0.88, 1.0];
+                const topForGear = gearMaxSpeeds[this.manualGear - 1] || 1.0;
+                const gearRatio = Math.min(1.0, absSpeed / topForGear);
+
+                const idleBase = 0.09;
+                let targetRpm = idleBase + gearRatio * (1 - idleBase);
+                if (isThrottle && absSpeed < 0.12) {
+                    targetRpm = Math.max(targetRpm, 0.36);
+                }
+
+                if (this.prevThrottle && !isThrottle && this.currentRpm > 0.65) {
+                    this.triggerExhaustPop();
+                    setTimeout(() => this.triggerExhaustPop(), 130);
+                }
+                this.prevThrottle = isThrottle;
+
+                this.currentRpm += (targetRpm - this.currentRpm) * 0.22;
+
+                // Yatay surround sahnede direksiyon yönüne göre hafif uzamsal kaydırma
+                if (this.panner3D) {
+                    this.panner3D.positionX.setTargetAtTime(steerValue * 1.4, now, 0.05);
+                }
+
+                // Yarış motoru frekans eğrisi: tok alt gövde + üst devirde canlı yarış harmonikleri
+                const baseFreq = 38 + this.currentRpm * 124;
+                this.subOsc.frequency.setTargetAtTime(baseFreq, now, 0.025);
+                this.midOsc.frequency.setTargetAtTime(baseFreq * 2, now, 0.025);
+                this.raceHarmOsc.frequency.setTargetAtTime(baseFreq * 3, now, 0.025);
+                this.highHarmOsc.frequency.setTargetAtTime(baseFreq * 6, now, 0.025);
+
+                this.barkFilter.frequency.setTargetAtTime(380 + this.currentRpm * 1450, now, 0.03);
+                this.pulseLfo.frequency.setTargetAtTime(10 + this.currentRpm * 52, now, 0.025);
+
+                // Araba dururken ve gaz verilmezken boğuk uğultu yerine düşük, sakin rolanti sesi
+                let targetVol;
+                if (isThrottle) {
+                    targetVol = 0.34 + this.currentRpm * 0.26;
+                } else if (absSpeed > 0.03) {
+                    targetVol = 0.14 + this.currentRpm * 0.08;
+                } else {
+                    targetVol = 0.055;
+                }
+
+                let targetCutoff = isThrottle
+                    ? (560 + this.currentRpm * 1700)
+                    : (absSpeed > 0.03 ? (320 + this.currentRpm * 480) : 210);
+
+                if (this.shiftCutTimer > 0) {
+                    this.shiftCutTimer--;
+                    targetVol *= 0.45;
+                    targetCutoff *= 0.65;
+                }
+
+                this.engineGain.gain.setTargetAtTime(targetVol, now, 0.035);
+                this.engineFilter.frequency.setTargetAtTime(targetCutoff, now, 0.04);
+
+                const targetScreech = isCorneringHard ? 0.032 : 0.0001;
+                this.screechGain.gain.setTargetAtTime(targetScreech, now, 0.05);
+
+                return { gear: this.manualGear, rpm: this.currentRpm };
+            },
+
+            playTone(freq, type, duration, vol = 0.1) {
+                if (this.muted) return;
+                try {
+                    this.init();
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(this.masterGain || this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) {}
+            },
+            playBeep(high = false) {
+                this.playTone(high ? 880 : 440, 'sine', high ? 0.35 : 0.18, 0.13);
+            },
+            playScrape() {
+                if (Math.random() < 0.25) {
+                    this.playTone(135 + Math.random() * 65, 'sawtooth', 0.07, 0.05);
+                }
+            },
+            playUpgrade() {
+                this.playTone(523.25, 'triangle', 0.1, 0.15);
+                setTimeout(() => this.playTone(659.25, 'triangle', 0.1, 0.15), 80);
+                setTimeout(() => this.playTone(783.99, 'triangle', 0.2, 0.15), 160);
+            },
+            playWin() {
+                [523.25, 659.25, 783.99, 1046.50].forEach((n, i) => {
+                    setTimeout(() => this.playTone(n, 'triangle', 0.25, 0.15), i * 110);
+                });
+            }
+        };
+
+        function toggleMute() {
+            AudioEngine.muted = !AudioEngine.muted;
+            document.getElementById('btnToggleMute').textContent = AudioEngine.muted ? '🔇' : '🔊';
+            if (AudioEngine.muted) AudioEngine.updateEngine(0, false);
+        }
+
+        /**
+         * KAYIT SİSTEMİ (PARA & MODİFİYE VERİLERİ)
+         */
+        const DEFAULT_SAVE = {
+            coins: 20,
+            carColor: '#3b82f6',
+            upgrades: { engine: 1, brake: 1, handling: 1 }
+        };
+
+        let playerData = JSON.parse(localStorage.getItem('turboPistler3DSave')) || JSON.parse(JSON.stringify(DEFAULT_SAVE));
+
+        function saveProgress() {
+            localStorage.setItem('turboPistler3DSave', JSON.stringify(playerData));
+            updateCoinDisplays();
+        }
+
+        function updateCoinDisplays() {
+            document.getElementById('coinBalance').textContent = playerData.coins;
+            document.getElementById('garageCoinBalance').textContent = playerData.coins;
+        }
+
+        /**
+         * 6 FARKLI GENİŞ 3D PİST TANIMI
+         */
+        const TRACKS = [
+            {
+                id: 'istanbul',
+                name: 'İstanbul Park GP',
+                desc: '3 Şeritli Profesyonel Asfalt Pist',
+                icon: '🏁',
+                theme: 'circuit',
+                skyColor: 0x38bdf8,
+                fogColor: 0xbae6fd,
+                groundColor: 0x166534,
+                roadColor: '#272c35',
+                kerbA: '#dc2626',
+                kerbB: '#ffffff',
+                lineColor: '#ffffff',
+                lanes: 3,
+                isNight: false,
+                roadWidth: 28,
+                points: [
+                    [0, -240], [180, -250], [320, -140], [330, 40],
+                    [230, 190], [60, 150], [-80, 230], [-260, 180],
+                    [-310, 20], [-220, -160]
+                ]
+            },
+            {
+                id: 'bosphorus',
+                name: 'Boğaz Sahil Yolu',
+                desc: 'Deniz Kenarı Çift Şeritli Sahil Yolu',
+                icon: '🌊',
+                theme: 'coastal',
+                skyColor: 0x0284c7,
+                fogColor: 0x7dd3fc,
+                groundColor: 0x0369a1,
+                roadColor: '#292524',
+                kerbA: '#f59e0b',
+                kerbB: '#1c1917',
+                lineColor: '#facc15',
+                lanes: 2,
+                isNight: false,
+                roadWidth: 26,
+                points: [
+                    [0, -260], [210, -240], [340, -90], [310, 110],
+                    [150, 240], [-60, 250], [-250, 170], [-300, -10],
+                    [-210, -190]
+                ]
+            },
+            {
+                id: 'cappadocia',
+                name: 'Kapadokya Kanyonu',
+                desc: 'Peri Bacaları Arasında Kanyon Yolu',
+                icon: '🏜️',
+                theme: 'desert',
+                skyColor: 0xfb923c,
+                fogColor: 0xfed7aa,
+                groundColor: 0x9a3412,
+                roadColor: '#312e2b',
+                kerbA: '#ea580c',
+                kerbB: '#fef3c7',
+                lineColor: '#fde047',
+                lanes: 2,
+                isNight: false,
+                roadWidth: 26,
+                points: [
+                    [0, -250], [190, -260], [330, -130], [240, 20],
+                    [340, 170], [170, 260], [-40, 220], [-240, 250],
+                    [-320, 80], [-220, -140]
+                ]
+            },
+            {
+                id: 'night_highway',
+                name: 'Gece Neon Otobanı',
+                desc: '3 Şeritli Işıklı Gece Otoyolu',
+                icon: '🌃',
+                theme: 'night',
+                skyColor: 0x050814,
+                fogColor: 0x090d1f,
+                groundColor: 0x090d16,
+                roadColor: '#111827',
+                kerbA: '#06b6d4',
+                kerbB: '#f43f5e',
+                lineColor: '#38bdf8',
+                lanes: 3,
+                isNight: true,
+                roadWidth: 29,
+                points: [
+                    [-160, -250], [160, -250], [330, -150], [330, 60],
+                    [140, 90], [310, 220], [120, 270], [-180, 250],
+                    [-320, 100], [-280, -120]
+                ]
+            },
+            {
+                id: 'uludag',
+                name: 'Uludağ Kar Pisti',
+                desc: 'Karlı Dağ Geçidi & Yüksek Kontrast',
+                icon: '❄️',
+                theme: 'snow',
+                skyColor: 0x94a3b8,
+                fogColor: 0xe2e8f0,
+                groundColor: 0xf1f5f9,
+                roadColor: '#1e293b',
+                kerbA: '#f97316',
+                kerbB: '#ffffff',
+                lineColor: '#fb923c',
+                lanes: 2,
+                isNight: false,
+                roadWidth: 26,
+                points: [
+                    [0, -240], [170, -250], [310, -120], [290, 80],
+                    [180, 230], [10, 160], [-160, 240], [-300, 110],
+                    [-260, -110]
+                ]
+            },
+            {
+                id: 'forest_rally',
+                name: 'Orman Ralli Etabı',
+                desc: 'Çam Ormanları İçinde Dağ Asfaltı',
+                icon: '🌲',
+                theme: 'forest',
+                skyColor: 0x0284c7,
+                fogColor: 0xa7f3d0,
+                groundColor: 0x064e3b,
+                roadColor: '#262626',
+                kerbA: '#eab308',
+                kerbB: '#171717',
+                lineColor: '#ffffff',
+                lanes: 2,
+                isNight: false,
+                roadWidth: 25,
+                points: [
+                    [-40, -250], [160, -240], [320, -150], [280, 30],
+                    [320, 190], [130, 250], [-80, 210], [-270, 220],
+                    [-310, 30], [-210, -160]
+                ]
+            }
+        ];
+
+        let currentTrackIndex = 0;
+
+        /**
+         * THREE.JS 3D SAHNE, KAMERA, IŞIKLANDIRMA VE PİST OLUŞTURUCU
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        const scene = new THREE.Scene();
+        const cameraP1 = new THREE.PerspectiveCamera(64, 1, 0.5, 1800);
+        const cameraP2 = new THREE.PerspectiveCamera(64, 1, 0.5, 1800);
+        const menuCamera = new THREE.PerspectiveCamera(54, 1, 0.5, 2000);
+
+        // Gelişmiş Işıklandırma (Hemisphere + Güneş Gölge Işığı + Dolgu Işığı)
+        const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.72);
+        scene.add(hemiLight);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.35);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+        sunLight.position.set(220, 340, 180);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.bias = -0.0005;
+        sunLight.shadow.camera.near = 20;
+        sunLight.shadow.camera.far = 950;
+        const d = 440;
+        sunLight.shadow.camera.left = -d;
+        sunLight.shadow.camera.right = d;
+        sunLight.shadow.camera.top = d;
+        sunLight.shadow.camera.bottom = -d;
+        scene.add(sunLight);
+
+        // Pist Grubu ve Örnekleme Dizisi
+        let trackGroup = new THREE.Group();
+        scene.add(trackGroup);
+
+        let trackCurve = null;
+        let trackSamples = []; // { point: Vector3, tangent: Vector3, normal: Vector3, curvature: number, t: number }
+        let snowSystem = null;
+        let particles3D = [];
+        // Çok Şeritli Gerçekçi Asfalt Dokusu (Doğal taş doku, lastik izi ve su birikintisi yansımaları)
+        function createRoadTexture(track) {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const g = c.getContext('2d');
+
+            // Bordür şeritleri (En dış sol ve sağ)
+            const kerbW = 38;
+            const stripes = 10;
+            const stripeH = 512 / stripes;
+            for (let i = 0; i < stripes; i++) {
+                g.fillStyle = i % 2 === 0 ? track.kerbA : track.kerbB;
+                g.fillRect(0, i * stripeH, kerbW, stripeH);
+                g.fillRect(512 - kerbW, i * stripeH, kerbW, stripeH);
+            }
+
+            // Asfalt zemin
+            g.fillStyle = track.roadColor;
+            g.fillRect(kerbW, 0, 512 - kerbW * 2, 512);
+
+            // Doğal asfalt pütürleri, çatlaklar ve su birikintisi (puddle) bölgeleri
+            const roadInnerW = 512 - kerbW * 2;
+            const grooveGrad = g.createLinearGradient(kerbW, 0, 512 - kerbW, 0);
+            grooveGrad.addColorStop(0, 'rgba(0,0,0,0.24)');
+            grooveGrad.addColorStop(0.26, 'rgba(0,0,0,0.05)');
+            grooveGrad.addColorStop(0.5, 'rgba(0,0,0,0.18)');
+            grooveGrad.addColorStop(0.74, 'rgba(0,0,0,0.05)');
+            grooveGrad.addColorStop(1, 'rgba(0,0,0,0.24)');
+            g.fillStyle = grooveGrad;
+            g.fillRect(kerbW, 0, roadInnerW, 512);
+
+            for (let i = 0; i < 4200; i++) {
+                const rx = kerbW + Math.random() * roadInnerW;
+                const ry = Math.random() * 512;
+                g.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.22)';
+                g.fillRect(rx, ry, 2, 2);
+            }
+
+            // Doğal su birikintisi yamaları (koyu ve parlak yüzey)
+            const puddleSpots = [
+                { x: kerbW + roadInnerW * 0.28, y: 120, rx: 34, ry: 52 },
+                { x: kerbW + roadInnerW * 0.72, y: 370, rx: 38, ry: 48 }
+            ];
+            puddleSpots.forEach(p => {
+                const pGrad = g.createRadialGradient(p.x, p.y, 4, p.x, p.y, Math.max(p.rx, p.ry));
+                pGrad.addColorStop(0, 'rgba(15, 23, 42, 0.58)');
+                pGrad.addColorStop(0.7, 'rgba(56, 189, 248, 0.16)');
+                pGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+                g.fillStyle = pGrad;
+                g.beginPath();
+                g.ellipse(p.x, p.y, p.rx, p.ry, 0.25, 0, Math.PI * 2);
+                g.fill();
+            });
+
+            // Yol Kenarı Düz Beyaz Şerit Çizgileri
+            g.fillStyle = '#f8fafc';
+            g.fillRect(kerbW + 10, 0, 7, 512);
+            g.fillRect(512 - kerbW - 17, 0, 7, 512);
+
+            // Kesikli Şerit Ayırıcı Çizgiler (2 veya 3 şerit)
+            g.fillStyle = track.lineColor;
+            if (track.lanes === 3) {
+                const lane1X = kerbW + roadInnerW * (1 / 3);
+                const lane2X = kerbW + roadInnerW * (2 / 3);
+                g.fillRect(lane1X - 4, 36, 8, 178);
+                g.fillRect(lane1X - 4, 298, 8, 178);
+                g.fillRect(lane2X - 4, 36, 8, 178);
+                g.fillRect(lane2X - 4, 298, 8, 178);
+            } else {
+                g.fillRect(256 - 5, 36, 10, 178);
+                g.fillRect(256 - 5, 298, 10, 178);
+            }
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(1, 64);
+            tex.anisotropy = 8;
+            return tex;
+        }
+
+        // 3D Pist, Bariyerler ve Çevre Objelerini İnşa Et
+        function buildTrack3D() {
+            // Eski pist objelerini temizle
+            while (trackGroup.children.length > 0) {
+                trackGroup.remove(trackGroup.children[0]);
+            }
+            snowSystem = null;
+
+            const track = TRACKS[currentTrackIndex];
+
+            // Gökyüzü, Sis ve Işık Ayarları
+            scene.background = new THREE.Color(track.skyColor);
+            scene.fog = new THREE.FogExp2(track.fogColor, track.isNight ? 0.00125 : 0.00095);
+            hemiLight.intensity = track.isNight ? 0.35 : 0.78;
+            ambientLight.intensity = track.isNight ? 0.24 : 0.38;
+            sunLight.intensity = track.isNight ? 0.22 : 1.15;
+
+            // Geniş Zemin Düzlemi
+            const groundGeo = new THREE.PlaneGeometry(3400, 3400);
+            const groundMat = new THREE.MeshStandardMaterial({
+                color: track.groundColor,
+                roughness: 0.92
+            });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            trackGroup.add(ground);
+
+            // Uzak Ufuk Dağ / Tepe Silüeti (Daha derin 3D çevre hissi)
+            const horizonCount = 28;
+            for (let i = 0; i < horizonCount; i++) {
+                const ang = (i / horizonCount) * Math.PI * 2;
+                const rad = 760 + (i % 3) * 95;
+                const mx = Math.cos(ang) * rad;
+                const mz = Math.sin(ang) * rad;
+                const mh = 45 + (i % 4) * 28;
+                const mr = 85 + (i % 3) * 35;
+                const hill = new THREE.Mesh(
+                    new THREE.ConeGeometry(mr, mh, 7),
+                    new THREE.MeshStandardMaterial({
+                        color: track.theme === 'snow' ? 0xcbd5e1 : (track.isNight ? 0x0b1224 : track.groundColor),
+                        roughness: 1.0
+                    })
+                );
+                hill.position.set(mx, mh * 0.42, mz);
+                hill.rotation.y = i * 0.7;
+                trackGroup.add(hill);
+            }
+
+            // Kapalı Devre 3D Spline Eğrisi
+            const vecPoints = track.points.map(p => new THREE.Vector3(p[0], 0, p[1]));
+            trackCurve = new THREE.CatmullRomCurve3(vecPoints, true, 'catmullrom', 0.5);
+
+            const SEGMENTS = 520;
+            const halfW = track.roadWidth * 0.5;
+            trackSamples = [];
+
+            const roadPositions = [];
+            const roadUVs = [];
+            const roadIndices = [];
+
+            const leftWallPositions = [];
+            const leftWallIndices = [];
+            const rightWallPositions = [];
+            const rightWallIndices = [];
+
+            const wallHeight = 2.5;
+            const wallThickness = 1.6;
+
+            for (let i = 0; i <= SEGMENTS; i++) {
+                const t = i / SEGMENTS;
+                const pt = trackCurve.getPointAt(t);
+                const tan = trackCurve.getTangentAt(t).normalize();
+                const norm = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+
+                // Ardışık teğet farkından viraj eğriliğini ölç
+                const tNext = ((i + 4) % SEGMENTS) / SEGMENTS;
+                const tanNext = trackCurve.getTangentAt(tNext).normalize();
+                const curvature = tan.distanceTo(tanNext);
+
+                if (i < SEGMENTS) {
+                    trackSamples.push({ point: pt.clone(), tangent: tan.clone(), normal: norm.clone(), curvature, t });
+                }
+
+                const leftEdge = pt.clone().addScaledVector(norm, -halfW);
+                const rightEdge = pt.clone().addScaledVector(norm, halfW);
+
+                roadPositions.push(leftEdge.x, 0.08, leftEdge.z);
+                roadPositions.push(rightEdge.x, 0.08, rightEdge.z);
+                roadUVs.push(0, t);
+                roadUVs.push(1, t);
+
+                // Sol & Sağ Katı Bariyer Duvarı Köşeleri
+                const lOut = pt.clone().addScaledVector(norm, -(halfW + wallThickness));
+                const rOut = pt.clone().addScaledVector(norm, halfW + wallThickness);
+
+                leftWallPositions.push(
+                    leftEdge.x, 0, leftEdge.z,
+                    leftEdge.x, wallHeight, leftEdge.z,
+                    lOut.x, wallHeight, lOut.z,
+                    lOut.x, 0, lOut.z
+                );
+
+                rightWallPositions.push(
+                    rightEdge.x, 0, rightEdge.z,
+                    rightEdge.x, wallHeight, rightEdge.z,
+                    rOut.x, wallHeight, rOut.z,
+                    rOut.x, 0, rOut.z
+                );
+
+                if (i < SEGMENTS) {
+                    const base = i * 2;
+                    roadIndices.push(base, base + 1, base + 2);
+                    roadIndices.push(base + 1, base + 3, base + 2);
+
+                    const wb = i * 4;
+                    const wn = (i + 1) * 4;
+                    // Sol bariyer yüzeyleri
+                    leftWallIndices.push(wb, wb + 1, wn + 1, wb, wn + 1, wn);
+                    leftWallIndices.push(wb + 1, wb + 2, wn + 2, wb + 1, wn + 2, wn + 1);
+                    leftWallIndices.push(wb + 2, wb + 3, wn + 3, wb + 2, wn + 3, wn + 2);
+                    // Sağ bariyer yüzeyleri
+                    rightWallIndices.push(wb, wn + 1, wb + 1, wb, wn, wn + 1);
+                    rightWallIndices.push(wb + 1, wn + 2, wb + 2, wb + 1, wn + 2, wn + 1);
+                    rightWallIndices.push(wb + 2, wn + 3, wb + 3, wb + 2, wn + 3, wn + 2);
+                }
+            }
+
+            // Asfalt Yolu Mesh'i
+            const roadGeo = new THREE.BufferGeometry();
+            roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadPositions, 3));
+            roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roadUVs, 2));
+            roadGeo.setIndex(roadIndices);
+            roadGeo.computeVertexNormals();
+
+            const roadMat = new THREE.MeshStandardMaterial({
+                map: createRoadTexture(track),
+                roughness: 0.48,
+                metalness: 0.24
+            });
+            const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+            roadMesh.receiveShadow = true;
+            trackGroup.add(roadMesh);
+
+            // Asfalt üzerinde seçili noktalarda belirgin 3D su birikintisi yüzeyleri
+            const puddleMat = new THREE.MeshStandardMaterial({
+                color: track.isNight ? 0x0f172a : 0x38bdf8,
+                roughness: 0.08,
+                metalness: 0.85,
+                transparent: true,
+                opacity: 0.42
+            });
+            [65, 195, 340, 455].forEach((sIdx, idx) => {
+                const s = trackSamples[sIdx % trackSamples.length];
+                const latSide = (idx % 2 === 0 ? -1 : 1) * (halfW * 0.36);
+                const pCenter = s.point.clone().addScaledVector(s.normal, latSide);
+                const puddleMesh = new THREE.Mesh(new THREE.CircleGeometry(3.4 + (idx % 2) * 1.1, 20), puddleMat);
+                puddleMesh.rotation.x = -Math.PI / 2;
+                puddleMesh.rotation.z = Math.atan2(s.tangent.x, s.tangent.z);
+                puddleMesh.position.set(pCenter.x, 0.11, pCenter.z);
+                puddleMesh.scale.set(1, 1.75, 1);
+                trackGroup.add(puddleMesh);
+            });
+
+            // Katı Bariyer Duvarı Mesh'leri (Üst şeridi kontrastlı koruma rayı)
+            const wallMat = new THREE.MeshStandardMaterial({
+                color: track.isNight ? 0x0ea5e9 : 0x475569,
+                emissive: track.isNight ? 0x0284c7 : 0x000000,
+                emissiveIntensity: track.isNight ? 0.42 : 0,
+                roughness: 0.42,
+                metalness: 0.35
+            });
+
+            const leftWallGeo = new THREE.BufferGeometry();
+            leftWallGeo.setAttribute('position', new THREE.Float32BufferAttribute(leftWallPositions, 3));
+            leftWallGeo.setIndex(leftWallIndices);
+            leftWallGeo.computeVertexNormals();
+            const leftWall = new THREE.Mesh(leftWallGeo, wallMat);
+            leftWall.castShadow = true;
+            leftWall.receiveShadow = true;
+            trackGroup.add(leftWall);
+
+            const rightWallGeo = new THREE.BufferGeometry();
+            rightWallGeo.setAttribute('position', new THREE.Float32BufferAttribute(rightWallPositions, 3));
+            rightWallGeo.setIndex(rightWallIndices);
+            rightWallGeo.computeVertexNormals();
+            const rightWall = new THREE.Mesh(rightWallGeo, wallMat);
+            rightWall.castShadow = true;
+            rightWall.receiveShadow = true;
+            trackGroup.add(rightWall);
+
+            // Keskin Virajlarda Dış Bariyerde Uyarı İşaretleri (Chevron Levhalar)
+            const chevronCanvas = document.createElement('canvas');
+            chevronCanvas.width = 128;
+            chevronCanvas.height = 128;
+            const chCtx = chevronCanvas.getContext('2d');
+            chCtx.fillStyle = '#0f172a';
+            chCtx.fillRect(0, 0, 128, 128);
+            chCtx.strokeStyle = '#facc15';
+            chCtx.lineWidth = 18;
+            chCtx.lineCap = 'round';
+            chCtx.lineJoin = 'round';
+            chCtx.beginPath();
+            chCtx.moveTo(36, 24);
+            chCtx.lineTo(88, 64);
+            chCtx.lineTo(36, 104);
+            chCtx.stroke();
+            const chevronMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(chevronCanvas) });
+
+            for (let i = 18; i < trackSamples.length - 12; i += 8) {
+                const s = trackSamples[i];
+                if (s.curvature > 0.085) {
+                    const nextS = trackSamples[(i + 4) % trackSamples.length];
+                    const crossY = s.tangent.x * nextS.tangent.z - s.tangent.z * nextS.tangent.x;
+                    const outerSide = crossY > 0 ? -1 : 1;
+                    const boardPos = s.point.clone().addScaledVector(s.normal, outerSide * (halfW + 1.85));
+                    const board = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.7, 2.2), chevronMat);
+                    board.position.set(boardPos.x, 1.5, boardPos.z);
+                    board.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
+                    trackGroup.add(board);
+                }
+            }
+
+            // Başlangıç / Bitiş Takı (Start/Finish Gantry)
+            const s0 = trackSamples[0];
+            const gantryGroup = new THREE.Group();
+            gantryGroup.position.copy(s0.point);
+            gantryGroup.rotation.y = Math.atan2(s0.tangent.x, s0.tangent.z);
+
+            const pillarGeo = new THREE.BoxGeometry(1.8, 12, 1.8);
+            const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6 });
+            const pLeft = new THREE.Mesh(pillarGeo, pillarMat);
+            pLeft.position.set(-halfW - 1.5, 6, 0);
+            pLeft.castShadow = true;
+            const pRight = new THREE.Mesh(pillarGeo, pillarMat);
+            pRight.position.set(halfW + 1.5, 6, 0);
+            pRight.castShadow = true;
+
+            const bannerGeo = new THREE.BoxGeometry(track.roadWidth + 4, 3.2, 1.5);
+            const bannerCanvas = document.createElement('canvas');
+            bannerCanvas.width = 512;
+            bannerCanvas.height = 64;
+            const bg = bannerCanvas.getContext('2d');
+            bg.fillStyle = '#0f172a';
+            bg.fillRect(0, 0, 512, 64);
+            for (let x = 0; x < 32; x++) {
+                bg.fillStyle = x % 2 === 0 ? '#ffffff' : '#000000';
+                bg.fillRect(x * 16, 0, 16, 12);
+                bg.fillRect(x * 16, 52, 16, 12);
+            }
+            bg.fillStyle = '#fbbf24';
+            bg.font = 'bold 28px sans-serif';
+            bg.textAlign = 'center';
+            bg.fillText('START / FINISH', 256, 42);
+            const bannerMat = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(bannerCanvas) });
+            const banner = new THREE.Mesh(bannerGeo, bannerMat);
+            banner.position.set(0, 11.5, 0);
+
+            // Damalı Asfalt Çizgisi
+            const checkerGeo = new THREE.PlaneGeometry(track.roadWidth - 2.5, 5);
+            const checkerCanvas = document.createElement('canvas');
+            checkerCanvas.width = 256;
+            checkerCanvas.height = 64;
+            const cg = checkerCanvas.getContext('2d');
+            for (let r = 0; r < 4; r++) {
+                for (let col = 0; col < 16; col++) {
+                    cg.fillStyle = (r + col) % 2 === 0 ? '#ffffff' : '#090d16';
+                    cg.fillRect(col * 16, r * 16, 16, 16);
+                }
+            }
+            const checkerMat = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(checkerCanvas) });
+            const checkerMesh = new THREE.Mesh(checkerGeo, checkerMat);
+            checkerMesh.rotation.x = -Math.PI / 2;
+            checkerMesh.position.y = 0.14;
+
+            gantryGroup.add(pLeft, pRight, banner, checkerMesh);
+            trackGroup.add(gantryGroup);
+
+            // Çevre Dekorasyonları (Ağaçlar, Peri Bacaları, Gece Lambaları, Kar Yağışı)
+            buildScenery3D(track);
+        }
+
+        // Pist çevresindeki tematik 3D objeleri ve kar efektini oluştur
+        function buildScenery3D(track) {
+            const halfW = track.roadWidth * 0.5 + 8;
+
+            const isNearRoad = (x, z, minClearance) => {
+                for (let i = 0; i < trackSamples.length; i += 4) {
+                    const pt = trackSamples[i].point;
+                    const dx = x - pt.x;
+                    const dz = z - pt.z;
+                    if (dx * dx + dz * dz < minClearance * minClearance) return true;
+                }
+                return false;
+            };
+
+            const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
+            const pineMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.85 });
+            const rockMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.88 });
+            const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 });
+            const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+            for (let i = 0; i < 65; i++) {
+                const angle = (i * 2.39996) % (Math.PI * 2);
+                const radius = 55 + ((i * 73) % 440);
+                const x = Math.cos(angle) * radius;
+                const z = Math.sin(angle) * radius;
+
+                if (isNearRoad(x, z, halfW + 10)) continue;
+
+                if (track.theme === 'desert') {
+                    const h = 10 + (i % 5) * 4.5;
+                    const r = 2.6 + (i % 3) * 1.1;
+                    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), rockMat);
+                    cone.position.set(x, h * 0.5, z);
+                    cone.castShadow = true;
+                    cone.receiveShadow = true;
+                    trackGroup.add(cone);
+                } else if (track.theme === 'forest' || track.theme === 'circuit' || track.theme === 'snow') {
+                    // Çok dallı, organik taçlı doğal ağaç modeli
+                    const treeGroup = new THREE.Group();
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.68, 4.4, 9), treeTrunkMat);
+                    trunk.position.y = 2.2;
+                    trunk.castShadow = true;
+                    treeGroup.add(trunk);
+
+                    const branchAngles = [0, 2.1, 4.2];
+                    branchAngles.forEach((bAng, bIdx) => {
+                        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 2.2, 7), treeTrunkMat);
+                        branch.position.set(Math.cos(bAng) * 0.75, 3.8 + bIdx * 0.2, Math.sin(bAng) * 0.75);
+                        branch.rotation.z = -Math.cos(bAng) * 0.55;
+                        branch.rotation.x = Math.sin(bAng) * 0.55;
+                        branch.castShadow = true;
+                        treeGroup.add(branch);
+                    });
+
+                    const leafColors = track.theme === 'snow'
+                        ? [0xf8fafc, 0xe2e8f0, 0xcbd5e1]
+                        : [0x15803d, 0x166534, 0x22c55e];
+
+                    const clusterOffsets = [
+                        { x: 0, y: 6.2, z: 0, r: 3.1, c: 0 },
+                        { x: 1.6, y: 5.1, z: 1.1, r: 2.2, c: 1 },
+                        { x: -1.7, y: 4.9, z: -0.9, r: 2.3, c: 2 },
+                        { x: 1.2, y: 5.3, z: -1.6, r: 2.0, c: 1 },
+                        { x: -1.1, y: 6.8, z: 1.2, r: 2.1, c: 2 }
+                    ];
+
+                    clusterOffsets.forEach(cl => {
+                        const cMat = new THREE.MeshStandardMaterial({
+                            color: leafColors[cl.c % leafColors.length],
+                            roughness: 0.82
+                        });
+                        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(cl.r, 1), cMat);
+                        crown.position.set(cl.x, cl.y, cl.z);
+                        crown.scale.set(1.15, 0.82, 1.15);
+                        crown.castShadow = true;
+                        crown.receiveShadow = true;
+                        treeGroup.add(crown);
+                    });
+
+                    treeGroup.position.set(x, 0, z);
+                    treeGroup.rotation.y = i * 1.1;
+                    const s = 0.85 + (i % 4) * 0.24;
+                    treeGroup.scale.setScalar(s);
+                    trackGroup.add(treeGroup);
+                }
+            }
+
+            // Gece pisti için yol kenarı aydınlatma direkleri
+            if (track.isNight) {
+                for (let i = 10; i < trackSamples.length; i += 28) {
+                    const s = trackSamples[i];
+                    const side = (i / 28) % 2 === 0 ? 1 : -1;
+                    const pPos = s.point.clone().addScaledVector(s.normal, side * (halfW - 4.5));
+
+                    const poleGroup = new THREE.Group();
+                    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 11, 8), poleMat);
+                    post.position.y = 5.5;
+                    post.castShadow = true;
+
+                    const arm = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 0.25), poleMat);
+                    arm.position.set(-side * 1.4, 11, 0);
+
+                    const bulb = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.2, 0.45), lampGlowMat);
+                    bulb.position.set(-side * 2.5, 10.85, 0);
+
+                    poleGroup.add(post, arm, bulb);
+                    poleGroup.position.copy(pPos);
+                    poleGroup.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
+                    trackGroup.add(poleGroup);
+                }
+            }
+
+            // Uludağ kar pisti için 3D kar taneleri
+            if (track.theme === 'snow') {
+                const flakeCount = 900;
+                const positions = new Float32Array(flakeCount * 3);
+                for (let i = 0; i < flakeCount; i++) {
+                    positions[i * 3] = (Math.random() - 0.5) * 900;
+                    positions[i * 3 + 1] = Math.random() * 90;
+                    positions[i * 3 + 2] = (Math.random() - 0.5) * 900;
+                }
+                const snowGeo = new THREE.BufferGeometry();
+                snowGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                const snowMat = new THREE.PointsMaterial({
+                    color: 0xffffff,
+                    size: 1.4,
+                    transparent: true,
+                    opacity: 0.85
+                });
+                snowSystem = new THREE.Points(snowGeo, snowMat);
+                trackGroup.add(snowSystem);
+            }
+        }
+
+        // En Yakın Pist Merkez Noktasını ve Mesafesini Hesapla (İndeks penceresi ile hızlı arama)
+        let lastSearchIdx = 0;
+        function getClosestTrackSample(pos) {
+            let minDistSq = Infinity;
+            let bestIdx = 0;
+            const len = trackSamples.length;
+
+            // Önce son bilinen konum çevresinde geniş pencere ara
+            for (let offset = -70; offset <= 70; offset++) {
+                const idx = (lastSearchIdx + offset + len) % len;
+                const dx = pos.x - trackSamples[idx].point.x;
+                const dz = pos.z - trackSamples[idx].point.z;
+                const dSq = dx * dx + dz * dz;
+                if (dSq < minDistSq) {
+                    minDistSq = dSq;
+                    bestIdx = idx;
+                }
+            }
+
+            // Çok uzak bir sıçrama varsa tüm pisti tara
+            if (minDistSq > 2800) {
+                for (let i = 0; i < len; i++) {
+                    const dx = pos.x - trackSamples[i].point.x;
+                    const dz = pos.z - trackSamples[i].point.z;
+                    const dSq = dx * dx + dz * dz;
+                    if (dSq < minDistSq) {
+                        minDistSq = dSq;
+                        bestIdx = i;
+                    }
+                }
+            }
+
+            lastSearchIdx = bestIdx;
+            const sample = trackSamples[bestIdx];
+            const dist = Math.sqrt(minDistSq);
+            return { dist, index: bestIdx, sample };
+        }
+
+        /**
+         * DETAYLI 3D ARABA MODELİ OLUŞTURUCU
+         */
+        function buildCarMesh(colorHex, spoilerLvl = 1, isNight = false) {
+            const group = new THREE.Group();
+
+            const paintMat = new THREE.MeshStandardMaterial({
+                color: new THREE.Color(colorHex),
+                metalness: 0.55,
+                roughness: 0.22
+            });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.3 });
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.9, roughness: 0.08 });
+
+            // Alt Şasi
+            const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.7, 4.86), paintMat);
+            chassis.position.y = 0.72;
+            chassis.castShadow = true;
+            chassis.receiveShadow = true;
+            group.add(chassis);
+
+            // Ön Lip / Splitter
+            const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.14, 0.65), darkMat);
+            splitter.position.set(0, 0.36, 2.35);
+            splitter.castShadow = true;
+            group.add(splitter);
+
+            // Ön Tampon & Kaput Eğimi
+            const hood = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.52, 1.55), paintMat);
+            hood.position.set(0, 0.78, 1.72);
+            hood.castShadow = true;
+            group.add(hood);
+
+            // Yarış Şeridi (Ortadan Geçen Beyaz Şerit)
+            const stripe = new THREE.Mesh(
+                new THREE.BoxGeometry(0.42, 0.73, 4.84),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
+            );
+            stripe.position.y = 0.735;
+            group.add(stripe);
+
+            // Kabin & Camlar
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.62, 2.22), glassMat);
+            cabin.position.set(0, 1.32, -0.15);
+            cabin.castShadow = true;
+            group.add(cabin);
+
+            const roof = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.13, 1.72), paintMat);
+            roof.position.set(0, 1.65, -0.2);
+            roof.castShadow = true;
+            group.add(roof);
+
+            // Arka Karbon Spoyler (Yol tutuşu seviyesine göre büyür)
+            const wingW = 2.42 + (spoilerLvl - 1) * 0.16;
+            const wing = new THREE.Mesh(new THREE.BoxGeometry(wingW, 0.13, 0.52), darkMat);
+            wing.position.set(0, 1.5, -2.22);
+            wing.castShadow = true;
+            const strutL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.46, 0.26), darkMat);
+            strutL.position.set(-0.78, 1.26, -2.22);
+            const strutR = strutL.clone();
+            strutR.position.x = 0.78;
+            group.add(wing, strutL, strutR);
+
+            // Çift Egzoz Uçları
+            const exhaustMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.25 });
+            const exL = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.35, 12), exhaustMat);
+            exL.rotation.x = Math.PI / 2;
+            exL.position.set(-0.65, 0.42, -2.45);
+            const exR = exL.clone();
+            exR.position.x = 0.65;
+            group.add(exL, exR);
+
+            // 4 Adet Dönen Tekerlek (Ön tekerlekler direksiyonla sağa-sola döner)
+            const wheelGeo = new THREE.CylinderGeometry(0.47, 0.47, 0.38, 18);
+            wheelGeo.rotateZ(Math.PI / 2);
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+            const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.2 });
+
+            const wheels = [];
+            const frontPivots = [];
+            const wheelCoords = [
+                { x: -1.34, z: 1.48, front: true },
+                { x: 1.34, z: 1.48, front: true },
+                { x: -1.34, z: -1.48, front: false },
+                { x: 1.34, z: -1.48, front: false }
+            ];
+
+            wheelCoords.forEach(wc => {
+                const wMesh = new THREE.Mesh(wheelGeo, wheelMat);
+                wMesh.castShadow = true;
+                const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.4, 12), rimMat);
+                rim.rotation.z = Math.PI / 2;
+                wMesh.add(rim);
+
+                if (wc.front) {
+                    const pivot = new THREE.Group();
+                    pivot.position.set(wc.x, 0.47, wc.z);
+                    pivot.add(wMesh);
+                    group.add(pivot);
+                    frontPivots.push(pivot);
+                } else {
+                    wMesh.position.set(wc.x, 0.47, wc.z);
+                    group.add(wMesh);
+                }
+                wheels.push(wMesh);
+            });
+
+            // Ön Farlar
+            const headMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+            const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.2, 0.12), headMat);
+            hlL.position.set(-0.82, 0.78, 2.52);
+            const hlR = hlL.clone();
+            hlR.position.x = 0.82;
+            group.add(hlL, hlR);
+
+            // Gece pistinde ön far ışık konisi
+            if (isNight) {
+                const beamGeo = new THREE.ConeGeometry(5.2, 26, 18, 1, true);
+                beamGeo.rotateX(-Math.PI / 2);
+                const beamMat = new THREE.MeshBasicMaterial({
+                    color: 0xfef08a,
+                    transparent: true,
+                    opacity: 0.16,
+                    side: THREE.DoubleSide,
+                    depthWrite: false
+                });
+                const beam = new THREE.Mesh(beamGeo, beamMat);
+                beam.position.set(0, 0.72, 15.2);
+                group.add(beam);
+            }
+
+            // Arka Fren Lambaları (Frene basınca parlak kırmızı yanar)
+            const brakeMat = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+            const blL = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.24, 0.12), brakeMat);
+            blL.position.set(-0.78, 0.82, -2.44);
+            const blR = blL.clone();
+            blR.position.x = 0.78;
+            group.add(blL, blR);
+
+            return { group, paintMat, wheels, frontPivots, brakeMat };
+        }
+
+        /**
+         * OYUN DURUMU VE ARAÇ FİZİĞİ
+         */
+        const TOTAL_LAPS = 3;
+        let gameState = 'MENU'; // MENU, COUNTDOWN, RACING, FINISHED
+        let gameMode = '1P';    // 1P, 2P
+        let cameraModeIndex = 0;
+        const CAMERA_MODES = [
+            { id: 'CHASE', label: 'Takip' },
+            { id: 'COCKPIT', label: 'Kokpit / Direksiyon' },
+            { id: 'HOOD', label: 'Kaput' }
+        ];
+        let cars = [];
+
+        function cycleCameraMode() {
+            cameraModeIndex = (cameraModeIndex + 1) % CAMERA_MODES.length;
+            const mode = CAMERA_MODES[cameraModeIndex];
+            const labelEl = document.getElementById('cameraModeLabel');
+            if (labelEl) labelEl.textContent = mode.label;
+            AudioEngine.setCameraAcousticProfile(mode.id);
+            AudioEngine.playBeep(false);
+            showRaceBanner(`KAMERA: ${mode.label.toUpperCase()}`, 'text-sky-300');
+        }
+
+        function shiftGearManual(delta) {
+            if (gameState !== 'RACING') return;
+            const g = AudioEngine.setManualGear(delta);
+            const gEl = document.getElementById('gearDisplay1');
+            if (gEl) gEl.textContent = g;
+            showRaceBanner(`VİTES ${g}`, 'text-amber-300');
+        }
+
+        const keys = {};
+        const uiControls = { gas: false, brake: false, left: false, right: false };
+
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                e.preventDefault();
+            }
+            if (!e.repeat && gameState === 'RACING') {
+                if (e.code === 'KeyE') shiftGearManual(1);
+                if (e.code === 'KeyQ') shiftGearManual(-1);
+                if (e.code === 'KeyC') cycleCameraMode();
+            }
+            keys[e.code] = true;
+        });
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+        function bindTouchButton(btnId, key) {
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            const onPress = (e) => { e.preventDefault(); uiControls[key] = true; btn.classList.add('active'); };
+            const onRelease = (e) => { e.preventDefault(); uiControls[key] = false; btn.classList.remove('active'); };
+            btn.addEventListener('mousedown', onPress);
+            btn.addEventListener('mouseup', onRelease);
+            btn.addEventListener('mouseleave', onRelease);
+            btn.addEventListener('touchstart', onPress, { passive: false });
+            btn.addEventListener('touchend', onRelease, { passive: false });
+        }
+        bindTouchButton('uiBtnGas', 'gas');
+        bindTouchButton('uiBtnBrake', 'brake');
+        bindTouchButton('uiBtnLeft', 'left');
+        bindTouchButton('uiBtnRight', 'right');
+
+        function clearCars3D() {
+            cars.forEach(c => scene.remove(c.meshObj.group));
+            cars = [];
+            particles3D.forEach(p => scene.remove(p.mesh));
+            particles3D = [];
+        }
+
+        function setupRaceCars() {
+            clearCars3D();
+            const track = TRACKS[currentTrackIndex];
+            const s0 = trackSamples[0];
+            const startHeading = Math.atan2(s0.tangent.x, s0.tangent.z);
+
+            const configs = gameMode === '2P'
+                ? [
+                    { id: 1, name: '1. Oyuncu', color: playerData.carColor, isAI: false, laneOffset: -4.5, backOffset: -6 },
+                    { id: 2, name: '2. Oyuncu', color: '#ef4444', isAI: false, laneOffset: 4.5, backOffset: -6 }
+                ]
+                : [
+                    { id: 1, name: '1. Oyuncu', color: playerData.carColor, isAI: false, laneOffset: -5.5, backOffset: -6 },
+                    { id: 2, name: 'Rakip 1', color: '#ef4444', isAI: true, laneOffset: 5.5, backOffset: -6, aiSkill: 0.94 },
+                    { id: 3, name: 'Rakip 2', color: '#eab308', isAI: true, laneOffset: -5.5, backOffset: -15, aiSkill: 0.89 },
+                    { id: 4, name: 'Rakip 3', color: '#10b981', isAI: true, laneOffset: 5.5, backOffset: -15, aiSkill: 0.84 }
+                ];
+
+            configs.forEach(cfg => {
+                const spoilerLvl = cfg.id === 1 ? playerData.upgrades.handling : 1;
+                const meshObj = buildCarMesh(cfg.color, spoilerLvl, track.isNight);
+
+                const spawnPos = s0.point.clone()
+                    .addScaledVector(s0.normal, cfg.laneOffset)
+                    .addScaledVector(s0.tangent, cfg.backOffset);
+
+                meshObj.group.position.copy(spawnPos);
+                meshObj.group.rotation.y = startHeading;
+                scene.add(meshObj.group);
+
+                const engLvl = cfg.id === 1 ? playerData.upgrades.engine : 2;
+                const brkLvl = cfg.id === 1 ? playerData.upgrades.brake : 2;
+                const hndLvl = cfg.id === 1 ? playerData.upgrades.handling : 2;
+                const baseMaxSpeed = 1.56 + engLvl * 0.15;
+                cars.push({
+                    id: cfg.id,
+                    name: cfg.name,
+                    color: cfg.color,
+                    isAI: cfg.isAI,
+                    aiSkill: cfg.aiSkill || 1,
+                    aiLanePref: cfg.laneOffset,
+                    meshObj,
+                    pos: spawnPos,
+                    heading: startHeading,
+                    velHeading: startHeading,
+                    steerAngle: 0,
+                    speed: 0,
+                    maxSpeed: cfg.isAI ? baseMaxSpeed * (cfg.aiSkill * 0.96) : baseMaxSpeed,
+                    accel: 0.036 + engLvl * 0.0048,
+                    brakePower: 0.064 + brkLvl * 0.0085,
+                    turnSpeed: 0.038 + hndLvl * 0.004,
+                    isGasPressed: false,
+                    isSliding: false,
+                    lap: 1,
+                    sampleIdx: 0,
+                    passedHalf: false,
+                    progress: 0,
+                    finished: false
+                });
+            });
+
+            // Kameraları başlangıç konumuna hizala
+            snapCamerasToCars();
+            updateRaceHud();
+        }
+
+        function snapCamerasToCars() {
+            if (cars[0]) {
+                const back0 = new THREE.Vector3(-Math.sin(cars[0].heading), 0, -Math.cos(cars[0].heading));
+                cameraP1.position.copy(cars[0].pos).addScaledVector(back0, 14).add(new THREE.Vector3(0, 6.2, 0));
+                cameraP1.lookAt(cars[0].pos.clone().add(new THREE.Vector3(0, 1.8, 0)));
+            }
+            if (cars[1]) {
+                const back1 = new THREE.Vector3(-Math.sin(cars[1].heading), 0, -Math.cos(cars[1].heading));
+                cameraP2.position.copy(cars[1].pos).addScaledVector(back1, 14).add(new THREE.Vector3(0, 6.2, 0));
+                cameraP2.lookAt(cars[1].pos.clone().add(new THREE.Vector3(0, 1.8, 0)));
+            }
+        }
+
+        function spawnSpark3D(pos, colorHex = 0xfbbf24) {
+            if (particles3D.length > 90) return;
+            const mesh = new THREE.Mesh(
+                new THREE.BoxGeometry(0.28, 0.28, 0.28),
+                new THREE.MeshBasicMaterial({ color: colorHex })
+            );
+            mesh.position.copy(pos);
+            mesh.position.y += 0.6;
+            scene.add(mesh);
+            particles3D.push({
+                mesh,
+                vel: new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.2 + Math.random() * 0.35, (Math.random() - 0.5) * 0.6),
+                life: 1.0
+            });
+        }
+
+        function updatePhysicsAndAI() {
+            if (gameState !== 'RACING') {
+                AudioEngine.updateEngine(0, false);
+                return;
+            }
+
+            const track = TRACKS[currentTrackIndex];
+            const maxAllowedOffset = (track.roadWidth * 0.5) - 1.55; // Katı bariyer sınırı
+
+            cars.forEach(car => {
+                let gas = false, brake = false, left = false, right = false;
+
+                if (car.isAI) {
+                    const lookAheadIdx = (car.sampleIdx + 18) % trackSamples.length;
+                    const targetSample = trackSamples[lookAheadIdx];
+                    const targetPt = targetSample.point.clone().addScaledVector(targetSample.normal, car.aiLanePref * 0.7);
+                    const desiredHeading = Math.atan2(targetPt.x - car.pos.x, targetPt.z - car.pos.z);
+
+                    let diff = desiredHeading - car.heading;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+
+                    if (diff > 0.06) left = true;
+                    else if (diff < -0.06) right = true;
+
+                    if (Math.abs(diff) > 0.75 && car.speed > car.maxSpeed * 0.65) brake = true;
+                    else gas = true;
+                } else if (car.id === 1) {
+                    gas = keys['KeyW'] || uiControls.gas || (gameMode === '1P' && keys['ArrowUp']);
+                    brake = keys['KeyS'] || uiControls.brake || (gameMode === '1P' && keys['ArrowDown']);
+                    left = keys['KeyA'] || uiControls.left || (gameMode === '1P' && keys['ArrowLeft']);
+                    right = keys['KeyD'] || uiControls.right || (gameMode === '1P' && keys['ArrowRight']);
+                } else if (car.id === 2) {
+                    gas = keys['ArrowUp'];
+                    brake = keys['ArrowDown'];
+                    left = keys['ArrowLeft'];
+                    right = keys['ArrowRight'];
+                }
+
+                car.isGasPressed = gas;
+                car.isSliding = (left || right) && Math.abs(car.speed) > car.maxSpeed * 0.72;
+
+                // Ön tekerlek açısı & Fren lambası görseli
+                const targetSteer = (left ? 0.38 : 0) + (right ? -0.38 : 0);
+                car.steerAngle += (targetSteer - car.steerAngle) * 0.28;
+                car.meshObj.frontPivots.forEach(p => { p.rotation.y = car.steerAngle; });
+
+                const isBraking = brake && car.speed > 0.05;
+                car.meshObj.brakeMat.color.setHex(isBraking ? 0xff1e1e : 0x7f1d1d);
+
+                // Hızlanma ve Frenleme
+                if (gas) {
+                    car.speed += car.accel;
+                } else if (brake) {
+                    if (car.speed > 0.06) car.speed -= car.brakePower;
+                    else car.speed -= car.accel * 0.65;
+                } else {
+                    car.speed *= 0.984;
+                    if (Math.abs(car.speed) < 0.01) car.speed = 0;
+                }
+                car.speed = Math.max(-car.maxSpeed * 0.35, Math.min(car.maxSpeed, car.speed));
+
+                // Direksiyon Dönüşü & Drift/Kayma Yönü
+                if (Math.abs(car.speed) > 0.04) {
+                    const dir = car.speed >= 0 ? 1 : -1;
+                    const factor = Math.min(1, Math.abs(car.speed) / (car.maxSpeed * 0.28));
+                    if (left) car.heading += car.turnSpeed * dir * factor;
+                    if (right) car.heading -= car.turnSpeed * dir * factor;
+                }
+
+                // Hız vektörü açısı burun yönünü yumuşak takip eder (daha akıcı viraj & drift hissi)
+                let hDiff = car.heading - car.velHeading;
+                while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+                while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+                const gripFactor = car.isSliding ? 0.14 : 0.28;
+                car.velHeading += hDiff * gripFactor;
+
+                // Drift sırasında lastik dumanı/tozu parçacıkları üret
+                if (car.isSliding && Math.random() < 0.55) {
+                    const rearPos = car.pos.clone().add(new THREE.Vector3(-Math.sin(car.heading) * 2.1, 0, -Math.cos(car.heading) * 2.1));
+                    spawnSpark3D(rearPos, track.theme === 'snow' ? 0xffffff : 0xcbd5e1);
+                }
+
+                // 3D Konum Güncelleme
+                car.pos.x += Math.sin(car.velHeading) * car.speed;
+                car.pos.z += Math.cos(car.velHeading) * car.speed;
+
+                // Tekerlek Dönme Animasyonu
+                car.meshObj.wheels.forEach(w => { w.rotation.x += car.speed * 0.88; });
+
+                // KATI 3D PİST BARİYERİ KONTROLÜ (Pist Dışına Çıkmayı Kesin Engeller)
+                const closest = getClosestTrackSample(car.pos);
+                const toCar = new THREE.Vector3().subVectors(car.pos, closest.sample.point);
+                const lateralOffset = toCar.dot(closest.sample.normal);
+
+                if (Math.abs(lateralOffset) > maxAllowedOffset) {
+                    const sign = Math.sign(lateralOffset);
+                    const clampedOffset = sign * maxAllowedOffset;
+                    const correction = clampedOffset - lateralOffset;
+                    car.pos.addScaledVector(closest.sample.normal, correction);
+
+                    car.speed *= 0.94;
+                    // Bariyer sürtünmesinde aracın burnunu pist yönüne doğru hizala
+                    const trackHeading = Math.atan2(closest.sample.tangent.x, closest.sample.tangent.z);
+                    let alignDiff = trackHeading - car.heading;
+                    while (alignDiff > Math.PI) alignDiff -= Math.PI * 2;
+                    while (alignDiff < -Math.PI) alignDiff += Math.PI * 2;
+                    car.heading += alignDiff * 0.12;
+                    car.velHeading = car.heading;
+
+                    if (Math.abs(car.speed) > 0.35) {
+                        if (!car.isAI) AudioEngine.playScrape();
+                        spawnSpark3D(car.pos, 0xfbbf24);
+                    }
+                }
+
+                // Mesh Konumu ve Hafif Gövde Yatması (Body Roll)
+                car.meshObj.group.position.copy(car.pos);
+                car.meshObj.group.rotation.y = car.heading;
+                car.meshObj.group.rotation.z = -car.steerAngle * (car.speed / car.maxSpeed) * 0.16;
+
+                // Tur ve İlerleme Takibi
+                const prevIdx = car.sampleIdx;
+                car.sampleIdx = closest.index;
+                const totalS = trackSamples.length;
+
+                if (car.sampleIdx > totalS * 0.4 && car.sampleIdx < totalS * 0.65) {
+                    car.passedHalf = true;
+                }
+
+                // Bitiş çizgisini ileri yönde geçme kontrolü
+                if (prevIdx > totalS * 0.85 && car.sampleIdx < totalS * 0.15 && car.passedHalf) {
+                    car.passedHalf = false;
+                    car.lap++;
+                    if (car.lap > TOTAL_LAPS && !car.finished) {
+                        car.finished = true;
+                        finishRace(car);
+                    } else if (!car.isAI) {
+                        AudioEngine.playBeep(true);
+                        if (car.lap === TOTAL_LAPS) {
+                            showRaceBanner('SON TUR! BİTİŞE AZ KALDI!', 'text-amber-400');
+                        } else {
+                            showRaceBanner(`TUR ${car.lap} / ${TOTAL_LAPS}`, 'text-emerald-400');
+                        }
+                    }
+                }
+
+                car.progress = (car.lap - 1) + (car.sampleIdx / totalS);
+            });
+
+            // Araçlar Arası 3D Çarpışma
+            for (let i = 0; i < cars.length; i++) {
+                for (let j = i + 1; j < cars.length; j++) {
+                    const diff = new THREE.Vector3().subVectors(cars[j].pos, cars[i].pos);
+                    diff.y = 0;
+                    const dist = diff.length();
+                    const minSep = 3.2;
+                    if (dist > 0 && dist < minSep) {
+                        const push = (minSep - dist) * 0.5;
+                        diff.normalize();
+                        cars[i].pos.addScaledVector(diff, -push);
+                        cars[j].pos.addScaledVector(diff, push);
+
+                        // Bariyer sınırını tekrar doğrula
+                        [cars[i], cars[j]].forEach(c => {
+                            const cl = getClosestTrackSample(c.pos);
+                            const rel = new THREE.Vector3().subVectors(c.pos, cl.sample.point);
+                            const lat = rel.dot(cl.sample.normal);
+                            if (Math.abs(lat) > maxAllowedOffset) {
+                                c.pos.addScaledVector(cl.sample.normal, Math.sign(lat) * maxAllowedOffset - lat);
+                            }
+                        });
+                    }
+                }
+            }
+
+            // Hız Göstergeleri, Vites/RPM ve Gerçekçi Motor Sesi
+            if (cars[0]) {
+                document.getElementById('speedometer1').textContent = Math.round(Math.abs(cars[0].speed) * 125);
+                const p1Left = keys['KeyA'] || uiControls.left || (gameMode === '1P' && keys['ArrowLeft']);
+                const p1Right = keys['KeyD'] || uiControls.right || (gameMode === '1P' && keys['ArrowRight']);
+                const steerNorm = (p1Left ? -1 : 0) + (p1Right ? 1 : 0);
+                const telemetry = AudioEngine.updateEngine(
+                    cars[0].speed / cars[0].maxSpeed,
+                    true,
+                    cars[0].isGasPressed,
+                    cars[0].isSliding,
+                    steerNorm
+                );
+                if (telemetry) {
+                    document.getElementById('gearDisplay1').textContent = telemetry.gear;
+                    const displayRpm = Math.round(900 + telemetry.rpm * 7600);
+                    document.getElementById('rpmText1').textContent = displayRpm;
+                    document.getElementById('rpmBar1').style.width = `${Math.min(100, Math.round(telemetry.rpm * 100))}%`;
+                }
+            }
+            if (gameMode === '2P' && cars[1]) {
+                document.getElementById('speedometer2').textContent = Math.round(Math.abs(cars[1].speed) * 125);
+            }
+
+            updateRaceHud();
+        }
+
+        function updateCamerasAndEffects(time) {
+            // Kıvılcım Parçacıkları
+            for (let i = particles3D.length - 1; i >= 0; i--) {
+                const p = particles3D[i];
+                p.mesh.position.add(p.vel);
+                p.life -= 0.05;
+                p.mesh.scale.setScalar(Math.max(0.01, p.life));
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    particles3D.splice(i, 1);
+                }
+            }
+
+            // Kar Yağışı Animasyonu
+            if (snowSystem) {
+                const pos = snowSystem.geometry.attributes.position.array;
+                for (let i = 0; i < pos.length; i += 3) {
+                    pos[i + 1] -= 0.35;
+                    if (pos[i + 1] < 0) pos[i + 1] = 90;
+                }
+                snowSystem.geometry.attributes.position.needsUpdate = true;
+            }
+
+            if (gameState === 'MENU') {
+                // Menüde pist etrafında sinematik 3D kamera dönüşü
+                const angle = time * 0.00024;
+                menuCamera.position.set(Math.cos(angle) * 350, 165, Math.sin(angle) * 350);
+                menuCamera.lookAt(0, 6, 0);
+                return;
+            }
+
+            // Seçili Kamera Moduna Göre 1. Oyuncu Kamerası (Takip / Kokpit-Direksiyon / Kaput)
+            if (cars[0]) {
+                const c1 = cars[0];
+                const activeMode = CAMERA_MODES[cameraModeIndex].id;
+                const fwd = new THREE.Vector3(Math.sin(c1.heading), 0, Math.cos(c1.heading));
+                const rightVec = new THREE.Vector3(Math.cos(c1.heading), 0, -Math.sin(c1.heading));
+
+                if (activeMode === 'COCKPIT') {
+                    // Direksiyon başında / kokpit içi görüşü
+                    const seatPos = c1.pos.clone()
+                        .addScaledVector(fwd, 0.25)
+                        .addScaledVector(rightVec, -0.35)
+                        .add(new THREE.Vector3(0, 1.56, 0));
+                    cameraP1.position.lerp(seatPos, 0.45);
+                    const lookAhead = seatPos.clone().addScaledVector(fwd, 18).add(new THREE.Vector3(0, -0.15, 0));
+                    cameraP1.lookAt(lookAhead);
+                    cameraP1.fov += (70 - cameraP1.fov) * 0.18;
+                    cameraP1.updateProjectionMatrix();
+                } else if (activeMode === 'HOOD') {
+                    // Kaput / ön cam altından doğrudan pist görüşü
+                    const hoodPos = c1.pos.clone()
+                        .addScaledVector(fwd, 1.8)
+                        .add(new THREE.Vector3(0, 1.32, 0));
+                    cameraP1.position.lerp(hoodPos, 0.4);
+                    const lookAhead = hoodPos.clone().addScaledVector(fwd, 20).add(new THREE.Vector3(0, 0.1, 0));
+                    cameraP1.lookAt(lookAhead);
+                    cameraP1.fov += (66 - cameraP1.fov) * 0.15;
+                    cameraP1.updateProjectionMatrix();
+                } else {
+                    const back1 = new THREE.Vector3(-Math.sin(c1.velHeading), 0, -Math.cos(c1.velHeading));
+                    const desiredPos1 = c1.pos.clone().addScaledVector(back1, 13.2).add(new THREE.Vector3(0, 5.6, 0));
+                    cameraP1.position.lerp(desiredPos1, 0.16);
+                    const lookTarget1 = c1.pos.clone().addScaledVector(back1, -11.5).add(new THREE.Vector3(0, 1.85, 0));
+                    cameraP1.lookAt(lookTarget1);
+
+                    const targetFov1 = 62 + (Math.abs(c1.speed) / c1.maxSpeed) * 15;
+                    cameraP1.fov += (targetFov1 - cameraP1.fov) * 0.12;
+                    cameraP1.updateProjectionMatrix();
+                }
+            }
+
+            // Dinamik 3D Takip Kamerası (2. Oyuncu - Split Screen)
+            if (gameMode === '2P' && cars[1]) {
+                const c2 = cars[1];
+                const back2 = new THREE.Vector3(-Math.sin(c2.velHeading), 0, -Math.cos(c2.velHeading));
+                const desiredPos2 = c2.pos.clone().addScaledVector(back2, 13.2).add(new THREE.Vector3(0, 5.6, 0));
+                cameraP2.position.lerp(desiredPos2, 0.16);
+                const lookTarget2 = c2.pos.clone().addScaledVector(back2, -11.5).add(new THREE.Vector3(0, 1.85, 0));
+                cameraP2.lookAt(lookTarget2);
+
+                const targetFov2 = 62 + (Math.abs(c2.speed) / c2.maxSpeed) * 15;
+                cameraP2.fov += (targetFov2 - cameraP2.fov) * 0.12;
+                cameraP2.updateProjectionMatrix();
+            }
+        }
+
+        function drawMinimap() {
+            if (gameState === 'MENU' || trackSamples.length === 0) return;
+            const mCanvas = document.getElementById('minimapCanvas');
+            const mCtx = mCanvas.getContext('2d');
+            const w = mCanvas.width;
+            const h = mCanvas.height;
+
+            mCtx.clearRect(0, 0, w, h);
+
+            // Sınırları bul
+            let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+            trackSamples.forEach(s => {
+                if (s.point.x < minX) minX = s.point.x;
+                if (s.point.x > maxX) maxX = s.point.x;
+                if (s.point.z < minZ) minZ = s.point.z;
+                if (s.point.z > maxZ) maxZ = s.point.z;
+            });
+
+            const span = Math.max(maxX - minX, maxZ - minZ) || 1;
+            const pad = 18;
+            const scale = (w - pad * 2) / span;
+            const mapX = (x) => pad + (x - minX) * scale;
+            const mapZ = (z) => pad + (z - minZ) * scale;
+
+            // Pist çizimi
+            mCtx.beginPath();
+            trackSamples.forEach((s, idx) => {
+                if (idx === 0) mCtx.moveTo(mapX(s.point.x), mapZ(s.point.z));
+                else mCtx.lineTo(mapX(s.point.x), mapZ(s.point.z));
+            });
+            mCtx.closePath();
+            mCtx.strokeStyle = '#64748b';
+            mCtx.lineWidth = 6;
+            mCtx.stroke();
+
+            // Arabalar
+            cars.forEach(car => {
+                mCtx.fillStyle = car.id === 1 ? '#38bdf8' : (car.id === 2 && gameMode === '2P' ? '#f43f5e' : '#fbbf24');
+                mCtx.beginPath();
+                mCtx.arc(mapX(car.pos.x), mapZ(car.pos.z), 4.5, 0, Math.PI * 2);
+                mCtx.fill();
+            });
+        }
+
+        function renderScene() {
+            const w = canvas.parentElement.clientWidth;
+            const h = canvas.parentElement.clientHeight;
+            if (canvas.width !== w || canvas.height !== h) {
+                renderer.setSize(w, h, false);
+            }
+
+            renderer.setScissorTest(true);
+
+            if (gameState === 'MENU') {
+                renderer.setViewport(0, 0, w, h);
+                renderer.setScissor(0, 0, w, h);
+                menuCamera.aspect = w / h;
+                menuCamera.updateProjectionMatrix();
+                renderer.render(scene, menuCamera);
+            } else if (gameMode === '2P') {
+                // Gerçek 3D Bölünmüş Ekran (Sol: 1. Oyuncu, Sağ: 2. Oyuncu)
+                const halfW = Math.floor(w / 2);
+
+                renderer.setViewport(0, 0, halfW, h);
+                renderer.setScissor(0, 0, halfW, h);
+                cameraP1.aspect = halfW / h;
+                cameraP1.updateProjectionMatrix();
+                renderer.render(scene, cameraP1);
+
+                renderer.setViewport(halfW, 0, w - halfW, h);
+                renderer.setScissor(halfW, 0, w - halfW, h);
+                cameraP2.aspect = (w - halfW) / h;
+                cameraP2.updateProjectionMatrix();
+                renderer.render(scene, cameraP2);
+            } else {
+                renderer.setViewport(0, 0, w, h);
+                renderer.setScissor(0, 0, w, h);
+                cameraP1.aspect = w / h;
+                cameraP1.updateProjectionMatrix();
+                renderer.render(scene, cameraP1);
+            }
+
+            renderer.setScissorTest(false);
+        }
+
+        /**
+         * OYUN AKIŞ KONTROLLERİ & HUD GÜNCELLEMELERİ
+         */
+        function updateTrackLabels() {
+            const track = TRACKS[currentTrackIndex];
+            document.getElementById('headerTrackName').textContent = `${track.name} (${currentTrackIndex + 1}/${TRACKS.length})`;
+            document.getElementById('menuTrackName').textContent = track.name;
+            document.getElementById('menuTrackDesc').textContent = track.desc;
+            document.getElementById('menuTrackIndexLabel').textContent = `${currentTrackIndex + 1}/${TRACKS.length}`;
+            document.getElementById('menuTrackBadge').textContent = track.icon;
+        }
+
+        function selectTrackByIndex(idx) {
+            currentTrackIndex = idx % TRACKS.length;
+            updateTrackLabels();
+            buildTrack3D();
+            AudioEngine.playBeep(false);
+
+            if (gameState === 'RACING' || gameState === 'COUNTDOWN') {
+                setupRaceCars();
+            }
+            renderTrackGrid();
+        }
+
+        function cycleTrack() {
+            selectTrackByIndex((currentTrackIndex + 1) % TRACKS.length);
+        }
+
+        function openTrackModal() {
+            renderTrackGrid();
+            document.getElementById('trackSelectModal').classList.remove('hidden');
+        }
+
+        function closeTrackModal() {
+            document.getElementById('trackSelectModal').classList.add('hidden');
+        }
+
+        function renderTrackGrid() {
+            const grid = document.getElementById('trackGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            TRACKS.forEach((tr, idx) => {
+                const isSelected = idx === currentTrackIndex;
+                const btn = document.createElement('button');
+                btn.className = `text-left p-3.5 rounded-2xl border transition-all flex items-center gap-3.5 ${
+                    isSelected ? 'bg-indigo-600/25 border-indigo-400 shadow-lg' : 'bg-slate-800/75 border-slate-700 hover:bg-slate-800'
+                }`;
+                btn.onclick = () => selectTrackByIndex(idx);
+                btn.innerHTML = `
+                    <div class="w-12 h-12 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-center text-2xl shrink-0">
+                        ${tr.icon}
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-racing text-sm text-white truncate">${tr.name}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isSelected ? 'bg-indigo-500 text-white' : 'bg-slate-700 text-slate-300'}">
+                                ${tr.lanes} Şerit
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-0.5 truncate">${tr.desc}</p>
+                    </div>
+                `;
+                grid.appendChild(btn);
+            });
+        }
+
+        function startGame(mode) {
+            AudioEngine.init();
+            gameMode = mode;
+
+            document.getElementById('mainMenuModal').classList.add('hidden');
+            document.getElementById('raceResultModal').classList.add('hidden');
+            document.getElementById('raceHudInfo').classList.remove('hidden');
+            document.getElementById('raceHudInfo').classList.add('flex');
+            document.getElementById('btnBackToMenu').classList.remove('hidden');
+            document.getElementById('btnCameraMode').classList.remove('hidden');
+            document.getElementById('btnCameraMode').classList.add('flex');
+            document.getElementById('onScreenControls').classList.remove('hidden');
+            document.getElementById('minimapCanvas').classList.remove('hidden');
+
+            AudioEngine.manualGear = 1;
+            AudioEngine.currentGear = 1;
+            AudioEngine.setCameraAcousticProfile(CAMERA_MODES[cameraModeIndex].id);
+            document.getElementById('gearDisplay1').textContent = '1';
+
+            const is2P = mode === '2P';
+            document.getElementById('splitScreenDivider').classList.toggle('hidden', !is2P);
+            document.getElementById('splitScreenLabels').classList.toggle('hidden', !is2P);
+            document.getElementById('p2HudDivider').classList.toggle('hidden', !is2P);
+            document.getElementById('p2HudBlock').classList.toggle('hidden', !is2P);
+            document.getElementById('speedometer2Box').classList.toggle('hidden', !is2P);
+
+            setupRaceCars();
+            startCountdown();
+        }
+
+        function startCountdown() {
+            gameState = 'COUNTDOWN';
+            const overlay = document.getElementById('countdownOverlay');
+            const textEl = document.getElementById('countdownText');
+            overlay.classList.remove('hidden');
+
+            let count = 3;
+            textEl.textContent = count;
+            textEl.className = 'font-racing text-7xl sm:text-9xl text-amber-400 drop-shadow-[0_6px_14px_rgba(0,0,0,0.9)]';
+            AudioEngine.playBeep(false);
+
+            const timer = setInterval(() => {
+                if (gameState !== 'COUNTDOWN') {
+                    clearInterval(timer);
+                    overlay.classList.add('hidden');
+                    return;
+                }
+                count--;
+                if (count > 0) {
+                    textEl.textContent = count;
+                    AudioEngine.playBeep(false);
+                } else if (count === 0) {
+                    textEl.textContent = 'BAŞLA!';
+                    textEl.className = 'font-racing text-6xl sm:text-8xl text-emerald-400 drop-shadow-[0_6px_14px_rgba(0,0,0,0.9)]';
+                    AudioEngine.playBeep(true);
+                    gameState = 'RACING';
+                } else {
+                    clearInterval(timer);
+                    overlay.classList.add('hidden');
+                }
+            }, 750);
+        }
+
+        function restartRace() {
+            startGame(gameMode);
+        }
+
+        function returnToMenu() {
+            gameState = 'MENU';
+            AudioEngine.updateEngine(0, false);
+            clearCars3D();
+            document.getElementById('mainMenuModal').classList.remove('hidden');
+            document.getElementById('raceResultModal').classList.add('hidden');
+            document.getElementById('raceHudInfo').classList.add('hidden');
+            document.getElementById('raceHudInfo').classList.remove('flex');
+            document.getElementById('btnBackToMenu').classList.add('hidden');
+            document.getElementById('btnCameraMode').classList.add('hidden');
+            document.getElementById('btnCameraMode').classList.remove('flex');
+            document.getElementById('onScreenControls').classList.add('hidden');
+            document.getElementById('minimapCanvas').classList.add('hidden');
+            document.getElementById('splitScreenDivider').classList.add('hidden');
+            document.getElementById('splitScreenLabels').classList.add('hidden');
+            document.getElementById('countdownOverlay').classList.add('hidden');
+        }
+
+        function updateRaceHud() {
+            if (cars.length === 0) return;
+            const sorted = [...cars].sort((a, b) => b.progress - a.progress);
+            const pos1 = sorted.findIndex(c => c.id === 1) + 1;
+            document.getElementById('p1PosDisplay').textContent = `${pos1}. SIRA`;
+            document.getElementById('p1LapDisplay').textContent = `TUR ${Math.min(cars[0].lap, TOTAL_LAPS)}/${TOTAL_LAPS}`;
+
+            if (gameMode === '2P' && cars[1]) {
+                const pos2 = sorted.findIndex(c => c.id === 2) + 1;
+                document.getElementById('p2PosDisplay').textContent = `${pos2}. SIRA`;
+                document.getElementById('p2LapDisplay').textContent = `TUR ${Math.min(cars[1].lap, TOTAL_LAPS)}/${TOTAL_LAPS}`;
+            }
+        }
+
+        function finishRace(winner) {
+            gameState = 'FINISHED';
+            AudioEngine.updateEngine(0, false);
+            document.getElementById('onScreenControls').classList.add('hidden');
+
+            const modal = document.getElementById('raceResultModal');
+            const title = document.getElementById('resultTitle');
+            const subtitle = document.getElementById('resultSubtitle');
+            const trophy = document.getElementById('resultTrophy');
+            const rewardBadge = document.getElementById('rewardBadge');
+
+            const playerWon = !winner.isAI;
+            if (playerWon) {
+                playerData.coins += 10;
+                saveProgress();
+                AudioEngine.playWin();
+                trophy.textContent = '🏆';
+                title.textContent = `${winner.name.toUpperCase()} KAZANDI!`;
+                title.className = 'font-racing text-3xl text-amber-400 mb-2';
+                subtitle.textContent = '3D yarışı birinci tamamladın ve +10 Para kazandın!';
+                rewardBadge.classList.remove('hidden');
+            } else {
+                AudioEngine.playBeep(false);
+                trophy.textContent = '🥈';
+                title.textContent = 'YARIŞI KAYBETTİN';
+                title.className = 'font-racing text-3xl text-rose-400 mb-2';
+                subtitle.textContent = `${winner.name} bitiş çizgisini daha önce geçti. Arabanı modifiye et!`;
+                rewardBadge.classList.add('hidden');
+            }
+            modal.classList.remove('hidden');
+        }
+
+        /**
+         * MODİFİYE DÜKKANI & CANLI 3D ARABA ÖNİZLEME SAHNESİ
+         */
+        const CAR_COLORS = [
+            { name: 'Mavi', hex: '#3b82f6' },
+            { name: 'Kırmızı', hex: '#ef4444' },
+            { name: 'Turuncu', hex: '#f97316' },
+            { name: 'Zümrüt', hex: '#10b981' },
+            { name: 'Mor', hex: '#a855f7' },
+            { name: 'Sarı', hex: '#eab308' },
+            { name: 'Beyaz', hex: '#f8fafc' },
+            { name: 'Siyah', hex: '#1e293b' }
+        ];
+
+        const MAX_UPGRADE_LVL = 5;
+        const UPGRADE_COST = 10;
+
+        let garageRenderer = null;
+        let garageScene = null;
+        let garageCamera = null;
+        let garageCarMesh = null;
+
+        function initGaragePreview3D() {
+            const pCanvas = document.getElementById('garagePreviewCanvas');
+            if (!garageRenderer) {
+                garageRenderer = new THREE.WebGLRenderer({ canvas: pCanvas, antialias: true, alpha: true });
+                garageRenderer.setSize(192, 128, false);
+                garageScene = new THREE.Scene();
+                garageCamera = new THREE.PerspectiveCamera(45, 192 / 128, 0.1, 100);
+                garageCamera.position.set(4.5, 3.2, 5.5);
+                garageCamera.lookAt(0, 0.8, 0);
+
+                const amb = new THREE.AmbientLight(0xffffff, 0.85);
+                const dir = new THREE.DirectionalLight(0xffffff, 1.1);
+                dir.position.set(5, 10, 7);
+                garageScene.add(amb, dir);
+            }
+            rebuildGarageCar3D();
+        }
+
+        function rebuildGarageCar3D() {
+            if (!garageScene) return;
+            if (garageCarMesh) garageScene.remove(garageCarMesh.group);
+            garageCarMesh = buildCarMesh(playerData.carColor, playerData.upgrades.handling, false);
+            garageScene.add(garageCarMesh.group);
+        }
+
+        function openGarage() {
+            document.getElementById('mainMenuModal').classList.add('hidden');
+            document.getElementById('garageModal').classList.remove('hidden');
+            document.getElementById('garageFeedback').textContent = '';
+            initGaragePreview3D();
+            renderGarageUI();
+        }
+
+        function openGarageFromResult() {
+            document.getElementById('raceResultModal').classList.add('hidden');
+            document.getElementById('raceHudInfo').classList.add('hidden');
+            document.getElementById('btnBackToMenu').classList.add('hidden');
+            document.getElementById('minimapCanvas').classList.add('hidden');
+            openGarage();
+        }
+
+        function closeGarage() {
+            document.getElementById('garageModal').classList.add('hidden');
+            document.getElementById('mainMenuModal').classList.remove('hidden');
+        }
+
+        function renderGarageUI() {
+            updateCoinDisplays();
+            rebuildGarageCar3D();
+
+            const palette = document.getElementById('colorPalette');
+            palette.innerHTML = '';
+            CAR_COLORS.forEach(c => {
+                const btn = document.createElement('button');
+                const isSelected = playerData.carColor === c.hex;
+                btn.className = `w-7 h-7 rounded-full border-2 transition-transform ${isSelected ? 'border-white scale-115 shadow-lg' : 'border-slate-600 hover:scale-105'}`;
+                btn.style.backgroundColor = c.hex;
+                btn.title = c.name;
+                btn.onclick = () => {
+                    playerData.carColor = c.hex;
+                    saveProgress();
+                    AudioEngine.playBeep(false);
+                    renderGarageUI();
+                };
+                palette.appendChild(btn);
+            });
+
+            updateUpgradeRow('engine', 'lvlEngineText', 'barEngine', 'btnBuyEngine');
+            updateUpgradeRow('brake', 'lvlBrakeText', 'barBrake', 'btnBuyBrake');
+            updateUpgradeRow('handling', 'lvlHandlingText', 'barHandling', 'btnBuyHandling');
+        }
+
+        function updateUpgradeRow(type, textId, barId, btnId) {
+            const lvl = playerData.upgrades[type];
+            document.getElementById(textId).textContent = `Seviye ${lvl}/${MAX_UPGRADE_LVL}`;
+            document.getElementById(barId).style.width = `${(lvl / MAX_UPGRADE_LVL) * 100}%`;
+
+            const btn = document.getElementById(btnId);
+            if (lvl >= MAX_UPGRADE_LVL) {
+                btn.textContent = 'MAKSİMUM';
+                btn.disabled = true;
+            } else {
+                btn.textContent = `${UPGRADE_COST} 🪙 Yükselt`;
+                btn.disabled = playerData.coins < UPGRADE_COST;
+            }
+        }
+
+        function buyUpgrade(type) {
+            const feedback = document.getElementById('garageFeedback');
+            if (playerData.upgrades[type] >= MAX_UPGRADE_LVL) return;
+
+            if (playerData.coins >= UPGRADE_COST) {
+                playerData.coins -= UPGRADE_COST;
+                playerData.upgrades[type]++;
+                saveProgress();
+                AudioEngine.playUpgrade();
+                feedback.textContent = '3D Parça başarıyla takıldı! ✅';
+                feedback.className = 'text-center text-xs font-bold h-4 mb-3 text-emerald-400';
+                renderGarageUI();
+            } else {
+                feedback.textContent = 'Yetersiz bakiye! Yarış kazanarak +10 para topla.';
+                feedback.className = 'text-center text-xs font-bold h-4 mb-3 text-rose-400';
+            }
+        }
+
+        /**
+         * ANA 3D ANİMASYON DÖNGÜSÜ
+         */
+        function animate(time) {
+            requestAnimationFrame(animate);
+
+            try {
+                updatePhysicsAndAI();
+                updateCamerasAndEffects(time || 0);
+                renderScene();
+                drawMinimap();
+
+                // Garaj açıksa 3D arabayı döndür
+                if (garageRenderer && garageCarMesh && !document.getElementById('garageModal').classList.contains('hidden')) {
+                    garageCarMesh.group.rotation.y += 0.018;
+                    garageRenderer.render(garageScene, garageCamera);
+                }
+            } catch (err) {
+                console.error('3D döngü hatası:', err);
+            }
+        }
+
+        window.onload = function () {
+            try {
+                updateCoinDisplays();
+                updateTrackLabels();
+                buildTrack3D();
+                returnToMenu();
+            } catch (err) {
+                console.error('Başlatma hatası:', err);
+            }
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
